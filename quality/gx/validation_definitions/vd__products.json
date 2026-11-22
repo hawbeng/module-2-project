@@ -1,11 +1,11 @@
 {
   "data": {
     "asset": {
-      "id": "b25d3de0-3cae-4096-a1fa-1082ea92f05a",
+      "id": "0a2584e1-403b-4e58-95f8-81f12c1c904c",
       "name": "products"
     },
     "batch_definition": {
-      "id": "a34471dd-b00f-4d19-b873-7f61fbde693d",
+      "id": "86ba61bb-68b7-412e-b603-c7ac30bf05e9",
       "name": "batch__products"
     },
     "datasource": {
