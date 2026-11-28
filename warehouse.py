@@ -20,7 +20,7 @@ Usage
 -----
     from warehouse import q, marts, SNAPSHOT_DATE
 
-    df = q(f"select * from {marts('agg_delivery_by_route')} where is_reportable")
+    df = q(f"select * from {marts('agg_installment_basket')} where is_reportable")
 """
 
 from __future__ import annotations

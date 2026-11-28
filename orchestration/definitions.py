@@ -1,4 +1,4 @@
-"""Dagster orchestration for the Olist delivery-performance pipeline.
+"""Dagster orchestration for the Olist customer value and instalments pipeline.
 
 Why an orchestrator at all, when a Makefile already runs the steps: a Makefile
 runs commands in order and stops on the first non-zero exit. An orchestrator
