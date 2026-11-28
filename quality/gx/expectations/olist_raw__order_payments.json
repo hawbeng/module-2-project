@@ -1,7 +1,7 @@
 {
   "expectations": [
     {
-      "id": "574c0a58-23ca-4368-a026-599182553132",
+      "id": "bc0bd48b-f9a2-45af-b896-0973787cf6d8",
       "kwargs": {
         "column_set": [
           "order_id",
@@ -16,7 +16,7 @@
       "type": "expect_table_columns_to_match_set"
     },
     {
-      "id": "db411ed9-77fc-412e-a70c-ea9460a7f83b",
+      "id": "7b9c0fb7-43f4-4989-b574-a92a7f0a83a6",
       "kwargs": {
         "value": 103886
       },
@@ -25,7 +25,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "95c841bf-b43d-43c9-b187-bab8f6454f19",
+      "id": "68f9ae2e-3623-4c8f-b9fd-caf8a667a6b4",
       "kwargs": {
         "column": "order_id"
       },
@@ -34,7 +34,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "e1ce34f8-f7ec-41a1-9637-6f8b3661b2b6",
+      "id": "5433cbbc-123c-4a6c-b797-1265c1636134",
       "kwargs": {
         "column": "payment_sequential"
       },
@@ -43,7 +43,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "576509ef-0840-498b-aa39-5439b31efd3a",
+      "id": "583695ce-ef57-4ca1-b244-05d194dfff2b",
       "kwargs": {
         "column": "payment_type"
       },
@@ -52,7 +52,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "8cf52eeb-aee8-473a-a6f4-cb77569660b3",
+      "id": "85e21852-c83d-4cd3-b6d5-273e0fc5c86c",
       "kwargs": {
         "column": "payment_type",
         "value_set": [
@@ -68,7 +68,7 @@
       "type": "expect_column_values_to_be_in_set"
     },
     {
-      "id": "f02feb64-e08b-4633-a8f6-56943367bf28",
+      "id": "96e5f025-263c-4a21-bfb7-b7e3e053dfe7",
       "kwargs": {
         "column": "payment_value",
         "max_value": 100000.0,
@@ -79,7 +79,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "e5b919e0-3e65-4f04-a7dc-c0e43bdb442f",
+      "id": "bb572bab-30e5-4abb-9397-af0f28550ef7",
       "kwargs": {
         "column": "payment_installments",
         "min_value": 0.0

@@ -87,11 +87,11 @@ fluent_datasources:
     assets:
       orders:
         type: dataframe
-        id: 1e9f8b75-54b1-461e-b65a-1cea4461dd86
+        id: 6d543f1f-3386-4e3d-8fac-3416e1d5377e
         batch_metadata: {}
         batch_definitions:
           batch__orders:
-            id: 7cd6525e-fcd6-4caf-bf26-c22ed8f934da
+            id: fbf0885b-780b-4acf-b07f-fd90d5ca9c66
             partitioner:
   olist_files__order_items:
     type: pandas
@@ -99,11 +99,11 @@ fluent_datasources:
     assets:
       order_items:
         type: dataframe
-        id: e115c6e8-c3ec-474f-a568-ccd1d5f46ddc
+        id: 33ef16ca-851f-4843-a465-3396a4ce6aee
         batch_metadata: {}
         batch_definitions:
           batch__order_items:
-            id: b8abd185-937a-49e0-9135-f1f4fd4a125c
+            id: 4125d562-9062-4e29-b102-f2a2fb1a216e
             partitioner:
   olist_files__order_payments:
     type: pandas
@@ -111,11 +111,11 @@ fluent_datasources:
     assets:
       order_payments:
         type: dataframe
-        id: 35ca0868-1e31-4f49-aa81-deac4fe8c0fa
+        id: f4294fd4-3218-4299-be59-eed92c5163a5
         batch_metadata: {}
         batch_definitions:
           batch__order_payments:
-            id: f378d0c8-5aa5-419b-b725-e3a90dfc061f
+            id: 3d6ec4b1-8513-450b-a210-28b7f3701910
             partitioner:
   olist_files__order_reviews:
     type: pandas
@@ -123,11 +123,11 @@ fluent_datasources:
     assets:
       order_reviews:
         type: dataframe
-        id: f57b16e5-3c8a-4c15-8270-7f36408bf62c
+        id: 11e23af8-dcc3-4a9c-a907-1640963c9515
         batch_metadata: {}
         batch_definitions:
           batch__order_reviews:
-            id: 07cb122e-4426-4545-b6c1-b023b90536b5
+            id: 4a93b338-20a1-4d55-9a14-1f1b18a332b8
             partitioner:
   olist_files__customers:
     type: pandas
@@ -135,11 +135,11 @@ fluent_datasources:
     assets:
       customers:
         type: dataframe
-        id: ebc81776-2fda-4764-8791-0843aaa3a55e
+        id: 8ea18d4c-2e10-4558-a9cd-767079f3458c
         batch_metadata: {}
         batch_definitions:
           batch__customers:
-            id: a46d5def-e95a-4329-947e-57ccb0387f34
+            id: 84d4ede3-f62b-4ec3-a58d-4021b44170b0
             partitioner:
   olist_files__products:
     type: pandas
@@ -147,11 +147,11 @@ fluent_datasources:
     assets:
       products:
         type: dataframe
-        id: 0a2584e1-403b-4e58-95f8-81f12c1c904c
+        id: 5c1ae408-9431-4393-b2b8-fdff95b87896
         batch_metadata: {}
         batch_definitions:
           batch__products:
-            id: 86ba61bb-68b7-412e-b603-c7ac30bf05e9
+            id: f1bb7391-ba49-45b4-bf61-916d754eacb9
             partitioner:
   olist_files__sellers:
     type: pandas
@@ -159,11 +159,11 @@ fluent_datasources:
     assets:
       sellers:
         type: dataframe
-        id: 501d12c6-c0e0-4e8e-bfef-1400634292c4
+        id: 65ede9ab-0454-4c35-a799-75355ee2f7b5
         batch_metadata: {}
         batch_definitions:
           batch__sellers:
-            id: 45e48b5f-0aae-4ea2-9b6b-0b80bb60829c
+            id: 9fdf9bbd-4667-4430-af68-083a85e66c9a
             partitioner:
   olist_files__geolocation:
     type: pandas
@@ -171,11 +171,11 @@ fluent_datasources:
     assets:
       geolocation:
         type: dataframe
-        id: 325eabfa-7dc6-4642-a836-6c06a5b50dc8
+        id: 043efaae-baf1-4c25-a015-df8a0fb2385d
         batch_metadata: {}
         batch_definitions:
           batch__geolocation:
-            id: d08ede66-9a47-4fe1-a7c2-113c1b106ec2
+            id: dbc25f88-dbfb-4f5e-a571-703ec0338e23
             partitioner:
   olist_files__product_category_translation:
     type: pandas
@@ -183,11 +183,11 @@ fluent_datasources:
     assets:
       product_category_translation:
         type: dataframe
-        id: 8fae83c8-36ba-4759-b391-2c99f3867ddc
+        id: 5cb6d0a5-2d46-449b-991d-5ecd8c3352bb
         batch_metadata: {}
         batch_definitions:
           batch__product_category_translation:
-            id: d4372314-7f68-4e78-a0af-9ca6284f1e2c
+            id: 142b46b5-6266-4e5c-8ca3-beceef9d78ba
             partitioner:
 analytics_enabled:
 data_context_id: 8dfe8ed8-37cc-4d80-b0cf-a0ebc0c43ed9

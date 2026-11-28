@@ -1,7 +1,7 @@
 {
   "expectations": [
     {
-      "id": "df5051cc-483c-4c3b-b7fc-17ab65c8008a",
+      "id": "c22c09ee-64a0-487a-aa29-915ae921a0cf",
       "kwargs": {
         "column_set": [
           "seller_id",
@@ -15,7 +15,7 @@
       "type": "expect_table_columns_to_match_set"
     },
     {
-      "id": "4106ff9c-278a-4d60-8435-ef76a30f342e",
+      "id": "aedf336a-ad70-4b95-8498-99fa115d192d",
       "kwargs": {
         "value": 3095
       },
@@ -24,7 +24,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "e7b36e06-ac39-4afd-8e37-4f67e5b0a7f3",
+      "id": "76a2ce00-aaf8-44ba-8b43-c74aeedd3b61",
       "kwargs": {
         "column": "seller_id"
       },
@@ -33,7 +33,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "7904ea19-1bb2-4f97-b001-e568cb848cf9",
+      "id": "e77ef30b-28dd-4594-a614-898868d8a5c6",
       "kwargs": {
         "column": "seller_state"
       },
@@ -42,7 +42,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "482a5ba2-0654-4773-85d9-da0683f1f03b",
+      "id": "93fbf7bf-ce46-4b06-b657-9c3d4e1398a6",
       "kwargs": {
         "column": "seller_state",
         "value": 2.0

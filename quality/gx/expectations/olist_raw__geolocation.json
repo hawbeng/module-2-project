@@ -1,7 +1,7 @@
 {
   "expectations": [
     {
-      "id": "8f3a92a9-147b-453a-aedd-46a4d3baabf3",
+      "id": "fb45b02c-d448-46d4-b229-bf064d9b7096",
       "kwargs": {
         "column_set": [
           "geolocation_zip_code_prefix",
@@ -16,7 +16,7 @@
       "type": "expect_table_columns_to_match_set"
     },
     {
-      "id": "c655c691-5b6b-4af8-a1e9-5eb377d2ee75",
+      "id": "fd93c2e8-1efa-48dc-813b-3d752dc30afd",
       "kwargs": {
         "value": 1000163
       },
@@ -25,7 +25,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "428afdd5-46a2-4525-be55-7579be4e957a",
+      "id": "59f9f29e-3753-448b-83d3-4d957739d210",
       "kwargs": {
         "column": "geolocation_zip_code_prefix"
       },
@@ -34,7 +34,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "a742d7c5-ced3-4252-9c8b-1d3aad4c63da",
+      "id": "73b69b95-43cc-45fc-b53e-5cbd7af01593",
       "kwargs": {
         "column": "geolocation_lat"
       },
@@ -43,7 +43,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "46efb3e9-d280-4db7-af29-8d8d67ab7929",
+      "id": "e59df87a-9703-4e48-a22a-a4236e71f68e",
       "kwargs": {
         "column": "geolocation_lng"
       },
@@ -52,7 +52,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "d815c111-054e-43fe-ac04-e40c1b6c38da",
+      "id": "580de27d-1248-49ef-9bd6-c83bb191ca0a",
       "kwargs": {
         "column": "geolocation_lat",
         "max_value": 6.0,
@@ -64,7 +64,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "1c7eff3b-e2c9-4e65-92a8-a79966d59dd4",
+      "id": "5cf50f94-e8d6-4448-a5bb-8d68b96cb743",
       "kwargs": {
         "column": "geolocation_lng",
         "max_value": -32.0,

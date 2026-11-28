@@ -1,7 +1,7 @@
 {
   "expectations": [
     {
-      "id": "b3df1678-c2ec-41d0-a0ce-6d858235f80b",
+      "id": "1d4690e6-0da4-4fa6-a621-52fd15925a34",
       "kwargs": {
         "column_set": [
           "order_id",
@@ -18,7 +18,7 @@
       "type": "expect_table_columns_to_match_set"
     },
     {
-      "id": "9a6461d2-6fc7-4b80-a715-755078a82fca",
+      "id": "258433c2-f36a-4aa3-b053-6017a39814ce",
       "kwargs": {
         "value": 112650
       },
@@ -27,7 +27,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "bf6b4555-e94c-4f18-9103-df4cbf4dbea6",
+      "id": "8effda6e-608f-4ee4-8a6a-74f2a708bbdb",
       "kwargs": {
         "column": "order_id"
       },
@@ -36,7 +36,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "d526e49c-c8d6-43fd-9116-6131fa69abec",
+      "id": "7c32de22-0d6b-41c5-8dbf-1aab170dfd68",
       "kwargs": {
         "column": "order_item_id"
       },
@@ -45,7 +45,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "2261d468-a9d2-4bcb-b76d-85aa9c2dc3d8",
+      "id": "c577b462-7fad-491a-8310-f8c4b48ba554",
       "kwargs": {
         "column": "product_id"
       },
@@ -54,7 +54,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "39b17758-c893-479d-bed5-bfecd4c4278c",
+      "id": "4e1ab488-f329-4491-b375-841d0dfc5164",
       "kwargs": {
         "column": "seller_id"
       },
@@ -63,7 +63,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "d6c737bc-65db-4d9b-b857-b95389ee28ed",
+      "id": "470bf284-cae3-49dc-81b9-71dbc833fefa",
       "kwargs": {
         "column": "price",
         "max_value": 100000.0,
@@ -74,7 +74,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "fa393172-2975-4760-a95d-da30fa147fef",
+      "id": "daa5b49c-0f6b-4977-9e17-192dadd147ae",
       "kwargs": {
         "column": "freight_value",
         "max_value": 10000.0,
@@ -85,7 +85,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "4119f03f-feb4-472b-b032-8e1cec6a0584",
+      "id": "1c33ddb1-e4a0-48fe-bb39-e897f0904405",
       "kwargs": {
         "column": "order_item_id",
         "min_value": 1.0
