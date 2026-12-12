@@ -1,11 +1,11 @@
 {
   "data": {
     "asset": {
-      "id": "5cb6d0a5-2d46-449b-991d-5ecd8c3352bb",
+      "id": "dc915006-a99e-40c3-a642-58a12c94afce",
       "name": "product_category_translation"
     },
     "batch_definition": {
-      "id": "142b46b5-6266-4e5c-8ca3-beceef9d78ba",
+      "id": "896c44e0-cd66-4dca-8477-2ce3a8c6e49b",
       "name": "batch__product_category_translation"
     },
     "datasource": {

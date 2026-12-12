@@ -1,9 +1,9 @@
 {
   "expectations": [
     {
-      "id": "c3488f7d-87ac-43b2-bc10-e6c6483d1483",
+      "id": "2d36dfab-2672-47c7-bd14-77766dc20b4f",
       "kwargs": {
-        "column_set": [
+        "column_list": [
           "customer_id",
           "customer_unique_id",
           "customer_zip_code_prefix",
@@ -13,10 +13,10 @@
       },
       "meta": {},
       "severity": "critical",
-      "type": "expect_table_columns_to_match_set"
+      "type": "expect_table_columns_to_match_ordered_list"
     },
     {
-      "id": "a809effb-4148-49ec-8f6f-c0c0a9dc1335",
+      "id": "e4058dc6-ccbe-4cf9-94b3-cab817fb70db",
       "kwargs": {
         "value": 99441
       },
@@ -25,7 +25,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "e009af6d-5ae4-4ceb-bdab-2cd34e31fa1b",
+      "id": "2cea95ff-f3d9-4b57-99e7-9660a02d6a12",
       "kwargs": {
         "column": "customer_id"
       },
@@ -34,7 +34,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "7a52fe3e-fc5a-48b0-bc35-b64a1e424189",
+      "id": "f1d7b9b8-1b4a-4f6b-b5ad-5c21e9b49a57",
       "kwargs": {
         "column": "customer_unique_id"
       },
@@ -43,7 +43,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "b148c761-9860-480c-9b57-936bfa6a089d",
+      "id": "8296a720-145f-4059-a945-52e99a8e102d",
       "kwargs": {
         "column": "customer_state"
       },
@@ -52,7 +52,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "5da74e30-560e-420c-8832-10e9ea4cd63b",
+      "id": "18cd014a-2927-439a-a528-02ca0bcc1a3e",
       "kwargs": {
         "column": "customer_state",
         "value": 2.0

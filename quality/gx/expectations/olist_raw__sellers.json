@@ -1,9 +1,9 @@
 {
   "expectations": [
     {
-      "id": "c22c09ee-64a0-487a-aa29-915ae921a0cf",
+      "id": "476b46f5-4190-4f9a-96fb-af390ff48c73",
       "kwargs": {
-        "column_set": [
+        "column_list": [
           "seller_id",
           "seller_zip_code_prefix",
           "seller_city",
@@ -12,10 +12,10 @@
       },
       "meta": {},
       "severity": "critical",
-      "type": "expect_table_columns_to_match_set"
+      "type": "expect_table_columns_to_match_ordered_list"
     },
     {
-      "id": "aedf336a-ad70-4b95-8498-99fa115d192d",
+      "id": "a2e328ec-3405-4354-88fb-295a582be0f2",
       "kwargs": {
         "value": 3095
       },
@@ -24,7 +24,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "76a2ce00-aaf8-44ba-8b43-c74aeedd3b61",
+      "id": "51b298fc-56ea-479c-8dfe-974bc1a1a7b1",
       "kwargs": {
         "column": "seller_id"
       },
@@ -33,7 +33,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "e77ef30b-28dd-4594-a614-898868d8a5c6",
+      "id": "ef0d32c1-5b28-427a-a05e-7998b1a85a38",
       "kwargs": {
         "column": "seller_state"
       },
@@ -42,7 +42,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "93fbf7bf-ce46-4b06-b657-9c3d4e1398a6",
+      "id": "90c90075-36a1-4650-bec4-c3d25a584b76",
       "kwargs": {
         "column": "seller_state",
         "value": 2.0

@@ -1,9 +1,9 @@
 {
   "expectations": [
     {
-      "id": "bc0bd48b-f9a2-45af-b896-0973787cf6d8",
+      "id": "cf589328-1148-48ca-ad48-81ddecdd094e",
       "kwargs": {
-        "column_set": [
+        "column_list": [
           "order_id",
           "payment_sequential",
           "payment_type",
@@ -13,10 +13,10 @@
       },
       "meta": {},
       "severity": "critical",
-      "type": "expect_table_columns_to_match_set"
+      "type": "expect_table_columns_to_match_ordered_list"
     },
     {
-      "id": "7b9c0fb7-43f4-4989-b574-a92a7f0a83a6",
+      "id": "03f7949d-d0ab-4ee9-901b-d5ae9d1e7335",
       "kwargs": {
         "value": 103886
       },
@@ -25,7 +25,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "68f9ae2e-3623-4c8f-b9fd-caf8a667a6b4",
+      "id": "7ef46595-c6a0-44e7-927b-12dfb3bdac83",
       "kwargs": {
         "column": "order_id"
       },
@@ -34,7 +34,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "5433cbbc-123c-4a6c-b797-1265c1636134",
+      "id": "19f5f2e4-ba73-4f8d-bc91-7e21de38b218",
       "kwargs": {
         "column": "payment_sequential"
       },
@@ -43,7 +43,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "583695ce-ef57-4ca1-b244-05d194dfff2b",
+      "id": "fda16e03-9075-4c89-89c2-a0446372c1cf",
       "kwargs": {
         "column": "payment_type"
       },
@@ -52,7 +52,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "85e21852-c83d-4cd3-b6d5-273e0fc5c86c",
+      "id": "ab65ccae-b10a-446d-aa4a-fcd0249d9fc0",
       "kwargs": {
         "column": "payment_type",
         "value_set": [
@@ -68,7 +68,7 @@
       "type": "expect_column_values_to_be_in_set"
     },
     {
-      "id": "96e5f025-263c-4a21-bfb7-b7e3e053dfe7",
+      "id": "66be377c-701b-4ab3-95fc-a0b4581959d1",
       "kwargs": {
         "column": "payment_value",
         "max_value": 100000.0,
@@ -79,7 +79,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "bb572bab-30e5-4abb-9397-af0f28550ef7",
+      "id": "26bb34ba-a502-4998-b724-e5122e4f784e",
       "kwargs": {
         "column": "payment_installments",
         "min_value": 0.0
