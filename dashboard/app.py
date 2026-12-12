@@ -54,12 +54,24 @@ except RuntimeError as exc:
         """
 Before this dashboard can run:
 
-1. `cp .env.example .env` and fill in `GCP_PROJECT_ID`, `GCS_RAW_BUCKET` and
-   `DBT_DEV_DATASET`
-2. `gcloud auth application-default login`
-3. `make all` — so the marts layer exists to read from
+1. Create `.env` at the repo root, next to `README.md`
+   (Mac: `cp .env.example .env`, Windows: `copy .env.example .env`), and set:
 
-Full instructions: `README.md`, or run `notebooks/00_runbook.ipynb`.
+   ```
+   GCP_PROJECT_ID=sctp-dsai-514702
+   GCP_LOCATION=US
+   DBT_TARGET=dev
+   DBT_DEV_DATASET=dbt_bd
+   OLIST_SNAPSHOT_DATE=2018-10-17
+   ```
+
+2. Sign in once with `gcloud auth application-default login`, using the
+   Google account that was given access.
+3. Restart the dashboard.
+
+The marts are already built, so read-only access is enough: there is no need
+to run `make all`. Full steps for Mac and Windows: the **Setup** section of
+`README.md`.
 """
     )
     st.stop()
