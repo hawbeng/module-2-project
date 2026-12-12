@@ -1,15 +1,17 @@
 /*
-    PRIMARY FACT TABLE for the delivery-performance business case.
+    PRIMARY FACT TABLE for the customer value (B) and instalments (D) business
+    cases. Delivery milestones stay on the table only as far as the churn
+    analysis in notebook 02 (section 2d) needs them.
 
     Grain: ONE ROW PER ORDER, modelled as an accumulating snapshot across the
     delivery milestone chain.
 
-    Why order grain rather than item grain: lateness is a property of a
-    shipment, not of a line within it. Averaging delay across item lines would
-    silently weight multi-item orders more heavily and skew every regional
-    figure. Revenue therefore arrives here pre-aggregated from
-    int_order_items_rollup, and is reconciled back to staging by a singular
-    test so the aggregation cannot drift.
+    Why order grain rather than item grain: payment, review and lateness are
+    properties of the order, not of a line within it. Averaging them across
+    item lines would silently weight multi-item orders more heavily and skew
+    every customer and payment figure. Revenue therefore arrives here
+    pre-aggregated from int_order_items_rollup, and is reconciled back to
+    staging by a singular test so the aggregation cannot drift.
 
     Every input is already at order grain before it is joined:
         int_order_delivery      one row per order
@@ -19,7 +21,7 @@
     That is what makes these four LEFT JOINs safe.
 
     Partitioned by order_purchase_date and clustered on the three columns the
-    delivery analysis filters and groups by most.
+    analysis filters and groups by most.
 */
 
 {{

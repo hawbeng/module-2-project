@@ -6,8 +6,13 @@ already been loaded. This gate runs against the files on disk and blocks the
 load entirely.
 
 What it checks, per file:
-  * the exact column set (a renamed or reordered export is caught immediately)
-  * row count against ingestion/manifest.json
+  * the exact, ordered column list from ingestion/schemas/<table>.json, the same
+    schema the BigQuery load uses. The load maps columns by POSITION
+    (skip_leading_rows=1), so a renamed, dropped, added or reordered column
+    would load into the wrong field; this gate stops it first.
+  * row count against the published Kaggle count (EXPECTED_ROWS in
+    ingestion/load_olist.py, recorded per file in ingestion/manifest.json as
+    expected_rows), so a truncated or padded file fails here
   * primary-key columns are non-null
   * money and duration columns are non-negative and within plausible bounds
   * categorical columns contain only known values
@@ -36,6 +41,7 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GX_ROOT = Path(__file__).resolve().parent
 MANIFEST_PATH = REPO_ROOT / "ingestion" / "manifest.json"
+SCHEMA_DIR = REPO_ROOT / "ingestion" / "schemas"
 
 log = logging.getLogger("raw_gate")
 
@@ -51,10 +57,35 @@ MAX_PRICE = 100_000
 MAX_FREIGHT = 10_000
 
 
+def expected_columns(table: str) -> list[str]:
+    """Column names, in order, from the schema the BigQuery load uses.
+
+    The gate must compare the file against something fixed. Comparing it with
+    its own header, or with a manifest regenerated from the same file in the
+    same run, always passes and so proves nothing.
+    """
+    fields = json.loads((SCHEMA_DIR / f"{table}.json").read_text())
+    return [field["name"] for field in fields]
+
+
+def expected_rows(entry: dict) -> int:
+    """The published row count for this file, not the count of the file itself."""
+    if "expected_rows" not in entry:
+        raise SystemExit(
+            f"ingestion/manifest.json has no expected_rows for {entry['table']}. "
+            "Regenerate it with `make manifest`."
+        )
+    return int(entry["expected_rows"])
+
+
 def expectations_for(table: str, columns: list[str], rows: int) -> list:
-    """Build the expectation list for one source table."""
+    """Build the expectation list for one source table.
+
+    columns and rows are the EXPECTED values (schema file and published count),
+    never values read from the file being validated.
+    """
     exp: list = [
-        gxe.ExpectTableColumnsToMatchSet(column_set=columns, exact_match=True),
+        gxe.ExpectTableColumnsToMatchOrderedList(column_list=columns),
         gxe.ExpectTableRowCountToEqual(value=rows),
     ]
 
@@ -140,7 +171,7 @@ def validate_table(context, entry: dict, raw_dir: Path) -> tuple[bool, list[str]
     batch_definition = asset.add_batch_definition_whole_dataframe(batch_name)
 
     suite = context.suites.add_or_update(gx.ExpectationSuite(name=suite_name))
-    for expectation in expectations_for(table, list(df.columns), entry["rows"]):
+    for expectation in expectations_for(table, expected_columns(table), expected_rows(entry)):
         suite.add_expectation(expectation)
 
     validation = context.validation_definitions.add_or_update(
