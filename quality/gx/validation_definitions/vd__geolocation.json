@@ -1,11 +1,11 @@
 {
   "data": {
     "asset": {
-      "id": "043efaae-baf1-4c25-a015-df8a0fb2385d",
+      "id": "2bf7c5d1-9dae-46d5-aeab-9ed7b0c1665e",
       "name": "geolocation"
     },
     "batch_definition": {
-      "id": "dbc25f88-dbfb-4f5e-a571-703ec0338e23",
+      "id": "0c075e5d-7b3d-4c65-8e3f-9c69b16e258c",
       "name": "batch__geolocation"
     },
     "datasource": {

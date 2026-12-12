@@ -1,9 +1,9 @@
 {
   "expectations": [
     {
-      "id": "0c5c95f3-256b-4e81-ad5e-422c7ee419e4",
+      "id": "9394b186-0a71-48b7-8a2f-2813584c9633",
       "kwargs": {
-        "column_set": [
+        "column_list": [
           "review_id",
           "order_id",
           "review_score",
@@ -15,10 +15,10 @@
       },
       "meta": {},
       "severity": "critical",
-      "type": "expect_table_columns_to_match_set"
+      "type": "expect_table_columns_to_match_ordered_list"
     },
     {
-      "id": "d9087bdb-c448-4673-8a7a-36aee7218352",
+      "id": "eedc7d78-0898-41da-86e2-e9df6baae1b2",
       "kwargs": {
         "value": 99224
       },
@@ -27,7 +27,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "788d35b5-5935-4c3b-8f60-8bce2050086f",
+      "id": "1958d94b-4694-412f-b9a3-daa9d40e3e04",
       "kwargs": {
         "column": "review_id"
       },
@@ -36,7 +36,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "7d3854b5-bd15-4261-8e94-eeaee016433d",
+      "id": "8284f60e-672c-487e-bde3-6c5191994054",
       "kwargs": {
         "column": "order_id"
       },
@@ -45,7 +45,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "c8e79371-a926-43ba-9153-f5ba9e33c8f5",
+      "id": "8499dc53-efce-4097-aba9-97ab902286e3",
       "kwargs": {
         "column": "review_score"
       },
@@ -54,7 +54,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "836872b9-2a42-4ba0-8d80-62dfd3ac41de",
+      "id": "b1ea8d10-9d37-4999-8e06-2e25d9a2e52d",
       "kwargs": {
         "column": "review_score",
         "max_value": 5.0,

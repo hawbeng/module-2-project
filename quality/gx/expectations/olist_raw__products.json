@@ -1,9 +1,9 @@
 {
   "expectations": [
     {
-      "id": "df87ce70-a1ab-421e-9176-a2470ec2e3b5",
+      "id": "a2502a5b-0def-4ab0-ac2b-f7991a17866a",
       "kwargs": {
-        "column_set": [
+        "column_list": [
           "product_id",
           "product_category_name",
           "product_name_lenght",
@@ -17,10 +17,10 @@
       },
       "meta": {},
       "severity": "critical",
-      "type": "expect_table_columns_to_match_set"
+      "type": "expect_table_columns_to_match_ordered_list"
     },
     {
-      "id": "49c53721-5444-40dc-8ba4-3cdad419e1c4",
+      "id": "a17a1fab-f88c-431e-ba07-17c493e12df6",
       "kwargs": {
         "value": 32951
       },
@@ -29,7 +29,7 @@
       "type": "expect_table_row_count_to_equal"
     },
     {
-      "id": "585580b2-e0f0-46f8-8d47-debab739ee91",
+      "id": "82cc8974-58ba-480a-ae14-17c474f39282",
       "kwargs": {
         "column": "product_id"
       },
@@ -38,7 +38,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "c280c586-0c57-4a8d-9e5f-29292a432ab3",
+      "id": "601478ed-12cc-4742-bd07-9555f0e106ed",
       "kwargs": {
         "column": "product_id"
       },
