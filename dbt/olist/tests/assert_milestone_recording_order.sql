@@ -6,7 +6,7 @@
     Severity: warn. Companion to assert_delivery_milestones_in_order, which
     keeps error severity for the physically impossible orderings only.
 
-    First real run: 1,382 orders (1.37%), median gap 21 hours, p95 about 4 days.
+    First real run: 1,359 of 99,441 orders (1.37%), median gap 17 hours, p95 about 4 days.
     That is the signature of asynchronous event recording, not corruption: a
     Brazilian boleto settles in one to three business days, so a seller can ship
     before the approval row is written. It is also why seller_handover_days is
