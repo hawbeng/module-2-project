@@ -1,0 +1,86 @@
+name: CI
+
+# Checks that need no Google Cloud access: no secrets, no credentials.
+# The BigQuery build (make build) and the raw-data gate on the real CSVs still
+# run locally, because they need the warehouse and the Kaggle files.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Same as `make unit`. Includes the Gate 1 fault-injection tests, which
+      # build their own small CSVs and need no data files.
+      - name: Run pytest
+        run: pytest tests -q
+
+  dbt-parse:
+    name: dbt parse (no warehouse connection)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Placeholders: parse renders every model, test and YAML file but never
+      # connects to BigQuery, so these only need to exist.
+      GCP_PROJECT_ID: ci-placeholder-project
+      DBT_DEV_DATASET: ci
+      DBT_PROFILES_DIR: ${{ github.workspace }}/.ci-dbt-profile
+    defaults:
+      run:
+        working-directory: dbt/olist
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dbt
+        run: pip install "dbt-core==1.11.11" "dbt-bigquery==1.10.3"
+
+      # profiles.yml is git-ignored, so CI writes a parse-only profile.
+      - name: Write parse-only profile
+        run: |
+          mkdir -p "$DBT_PROFILES_DIR"
+          cat > "$DBT_PROFILES_DIR/profiles.yml" <<'EOF'
+          olist_analytics:
+            target: ci
+            outputs:
+              ci:
+                type: bigquery
+                method: oauth
+                project: ci-placeholder-project
+                dataset: ci_parse_only
+                location: US
+                threads: 1
+          EOF
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Parse the project
+        run: dbt parse --target ci --no-partial-parse
