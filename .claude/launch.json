@@ -6,6 +6,12 @@
       "runtimeExecutable": "/Users/dongsunyeom/miniconda3/envs/bd-m2-g2/bin/streamlit",
       "runtimeArgs": ["run", "dashboard/app.py", "--server.port", "8501", "--server.headless", "true"],
       "port": 8501
+    },
+    {
+      "name": "dashboard-local",
+      "runtimeExecutable": "/Users/tohhb85/miniconda3/envs/bd-m2-g2/bin/streamlit",
+      "runtimeArgs": ["run", "dashboard/app.py", "--server.port", "8501", "--server.headless", "true"],
+      "port": 8501
     }
   ]
 }
