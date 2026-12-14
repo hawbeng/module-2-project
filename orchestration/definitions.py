@@ -32,9 +32,11 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, Mapping, Optional
 
 from dagster import (
     AssetExecutionContext,
+    AssetSpec,
     Definitions,
     Failure,
     MetadataValue,
@@ -43,7 +45,7 @@ from dagster import (
     define_asset_job,
     asset,
 )
-from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DBT_PROJECT_DIR = REPO_ROOT / "dbt" / "olist"
@@ -173,7 +175,40 @@ def olist_raw_tables(context: AssetExecutionContext) -> None:
 # --------------------------------------------------------------------------- #
 # 4. dbt -- every model an asset, every dbt test an asset check
 # --------------------------------------------------------------------------- #
-@dbt_assets(manifest=dbt_project.manifest_path)
+class OlistDbtTranslator(DagsterDbtTranslator):
+    """Wire dbt's raw sources to the load asset, so the gate really gates dbt.
+
+    By default dagster-dbt gives every dbt source its own external asset key
+    (["olist_raw", "orders"], ...), which nothing in this file produces. The
+    staging models then depend only on those keys, NOT on olist_raw_tables,
+    and Dagster starts `dbt build` in parallel with the manifest step --
+    before Quality Gate 1 has even run. Adding olist_raw_tables as an extra
+    dependency of every dbt node that reads an olist_raw source makes the
+    chain explicit:
+        manifest -> gate -> load -> dbt
+    so a failed gate skips the load AND every dbt model. (Mapping the sources
+    themselves onto olist_raw_tables is not an option: dagster-dbt rejects
+    several dbt resources sharing one asset key.)
+    """
+
+    def get_asset_spec(
+        self,
+        manifest: Mapping[str, Any],
+        unique_id: str,
+        project: Optional[DbtProject],
+    ) -> AssetSpec:
+        spec = super().get_asset_spec(manifest, unique_id, project)
+        node = manifest.get("nodes", {}).get(unique_id, {})
+        upstream = node.get("depends_on", {}).get("nodes", [])
+        if any(u.startswith("source.olist.olist_raw.") for u in upstream):
+            spec = spec.merge_attributes(deps=[olist_raw_tables.key])
+        return spec
+
+
+@dbt_assets(
+    manifest=dbt_project.manifest_path,
+    dagster_dbt_translator=OlistDbtTranslator(),
+)
 def olist_dbt_assets(context: AssetExecutionContext, dbt: DbtCliResource):
     """staging -> intermediate -> marts, with every dbt test as an asset check."""
     # `build` rather than `run`: it interleaves tests with models in dependency
