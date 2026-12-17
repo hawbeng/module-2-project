@@ -89,11 +89,21 @@ def test_with_a_kaggle_api_token_the_dataset_is_downloaded(raw, monkeypatch):
 # --------------------------------------------------------------------------- #
 # local mode (explicit opt-in only)
 # --------------------------------------------------------------------------- #
-def test_without_a_source_the_pipeline_refuses_to_use_whatever_csvs_are_on_disk(raw):
-    """CSVs sit in data/raw/, but there is no Kaggle key, no bucket and no opt-in."""
-    with pytest.raises(RuntimeError, match="SOURCE_MODE=local"):
+def test_without_a_kaggle_key_the_default_fails_loudly(raw):
+    """CSVs sit in data/raw/, but there is no Kaggle key and no opt-in."""
+    with pytest.raises(RuntimeError, match="No Kaggle key.*SOURCE_MODE=gcs.*SOURCE_MODE=local"):
+        extract_olist.current_version()  # what the sensor calls
+    with pytest.raises(RuntimeError, match="No Kaggle key"):
+        extract_olist.extract(upload=False)
+
+
+def test_a_configured_bucket_is_not_an_automatic_fallback(raw, monkeypatch):
+    monkeypatch.setenv("GCP_PROJECT_ID", "proj")
+    monkeypatch.setenv("GCS_RAW_BUCKET", "bucket")
+    monkeypatch.setattr(extract_olist, "_gcs_bucket", lambda: pytest.fail("GCS was read"))
+    with pytest.raises(RuntimeError, match="No Kaggle key"):
         extract_olist.current_version()
-    with pytest.raises(RuntimeError, match="No source"):
+    with pytest.raises(RuntimeError, match="No Kaggle key"):
         extract_olist.extract(upload=False)
 
 
@@ -176,7 +186,7 @@ def test_incomplete_kaggle_download_leaves_existing_files_alone(raw, monkeypatch
 
 
 # --------------------------------------------------------------------------- #
-# Cloud Storage fallback
+# SOURCE_MODE=gcs: replay a versioned copy
 # --------------------------------------------------------------------------- #
 class FakeBlob:
     def __init__(self, bucket, name):
@@ -186,6 +196,9 @@ class FakeBlob:
     @property
     def time_created(self):
         return self.bucket.created[self.name]
+
+    def exists(self):
+        return self.name in self.bucket.objects
 
     def download_as_text(self):
         return self.bucket.objects[self.name].decode()
@@ -242,7 +255,8 @@ class FakeBucket:
 
 @pytest.fixture
 def gcs(raw, monkeypatch):
-    """GCS configured, data/raw/ empty, a fake bucket with two dated copies."""
+    """SOURCE_MODE=gcs, data/raw/ empty, a fake bucket with two dated copies."""
+    monkeypatch.setenv("SOURCE_MODE", "gcs")
     for f in raw.iterdir():
         f.unlink()
     monkeypatch.setenv("GCP_PROJECT_ID", "proj")
@@ -271,6 +285,25 @@ def test_gcs_version_matches_the_local_version_after_download(raw, gcs):
     assert extract_olist.current_version() == before  # next tick: local files, same version
 
 
+def test_gcs_mode_needs_a_bucket(raw, monkeypatch):
+    monkeypatch.setenv("SOURCE_MODE", "gcs")
+    with pytest.raises(RuntimeError, match="GCS_RAW_BUCKET"):
+        extract_olist.current_version()
+
+
+def test_gcs_mode_can_replay_a_named_copy(raw, gcs, monkeypatch):
+    monkeypatch.setenv("GCS_SOURCE_COPY", "2026-12-01")  # the older one, not the newest
+    result = extract_olist.extract(upload=False)
+    assert result.gcs_uri == "gs://test-bucket/olist/extract/2026-12-01"
+    assert (raw / "olist_orders_dataset.csv").read_text() == "id\nold-olist_orders_dataset.csv\n"
+
+
+def test_a_named_copy_that_does_not_exist_is_a_clear_error(raw, gcs, monkeypatch):
+    monkeypatch.setenv("GCS_SOURCE_COPY", "2026-01-01/kaggle-v9")
+    with pytest.raises(FileNotFoundError, match="GCS_SOURCE_COPY"):
+        extract_olist.current_version()
+
+
 def test_local_mode_ignores_the_gcs_copy(raw, gcs, monkeypatch):
     monkeypatch.setenv("SOURCE_MODE", "local")
     for name in SOURCE_FILES:
@@ -279,8 +312,7 @@ def test_local_mode_ignores_the_gcs_copy(raw, gcs, monkeypatch):
     assert (result.source, gcs.downloads) == ("local", 0)
 
 
-def test_stray_local_csvs_do_not_override_the_gcs_copy(raw, gcs):
-    """No opt-in: the files on disk are replaced by the last versioned copy."""
+def test_gcs_mode_replaces_stray_local_csvs_with_the_copy(raw, gcs):
     for name in SOURCE_FILES:
         (raw / name).write_text(f"id\nstray-{name}\n")
     result = extract_olist.extract(upload=False)
@@ -295,10 +327,10 @@ def test_files_that_already_match_the_gcs_copy_are_not_downloaded_again(raw, gcs
     assert gcs.downloads == 0
 
 
-def test_the_gcs_fallback_is_logged_as_a_warning(raw, gcs, caplog):
+def test_a_gcs_replay_is_logged_as_a_warning(raw, gcs, caplog):
     with caplog.at_level("WARNING", logger="extract_olist"):
         extract_olist.extract(upload=False)
-    assert "No Kaggle key" in caplog.text
+    assert "SOURCE_MODE=gcs" in caplog.text
 
 
 def test_gcs_file_with_a_wrong_checksum_is_rejected(raw, gcs):

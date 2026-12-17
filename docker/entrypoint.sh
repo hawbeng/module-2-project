@@ -29,16 +29,17 @@ if [ -n "${KAGGLE_API_TOKEN:-}" ] || { [ -n "${KAGGLE_USERNAME:-}" ] && [ -n "${
 else
     kaggle_key=no
 fi
-if [ "${SOURCE_MODE:-auto}" = local ]; then
-    echo "SOURCE_MODE=local: using the $csv_count CSVs in ./data/raw (offline development, not production)." >&2
-elif [ "$kaggle_key" = no ]; then
-    if [ -n "${GCP_PROJECT_ID:-}" ] && [ -n "${GCS_RAW_BUCKET:-}" ]; then
-        echo "WARNING: no Kaggle key: runs fall back to the last versioned copy in gs://$GCS_RAW_BUCKET." >&2
-    else
-        echo "WARNING: no Kaggle key and no GCS bucket, so runs will stop at the extract step." >&2
-        echo "         Set KAGGLE_API_TOKEN (or GCP_PROJECT_ID and GCS_RAW_BUCKET) in .env." >&2
-    fi
-fi
+case "${SOURCE_MODE:-auto}" in
+    local)
+        echo "SOURCE_MODE=local: using the $csv_count CSVs in ./data/raw (offline development, not production)." >&2 ;;
+    gcs)
+        echo "SOURCE_MODE=gcs: runs replay ${GCS_SOURCE_COPY:-the newest versioned copy} from gs://${GCS_RAW_BUCKET:-<GCS_RAW_BUCKET>}." >&2 ;;
+    *)
+        if [ "$kaggle_key" = no ]; then
+            echo "WARNING: no Kaggle key, so the sensor and extract step will fail with a config error." >&2
+            echo "         Set KAGGLE_API_TOKEN in .env (or SOURCE_MODE=gcs to replay a copy in Cloud Storage)." >&2
+        fi ;;
+esac
 
 # setpriv changes the user but not HOME; tools that write to ~ (Dagster's
 # telemetry id, dbt) would otherwise try /root and fail.

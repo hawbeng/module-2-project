@@ -132,14 +132,16 @@ read-only login.
   teammates' logins are read-only. (The project owner may instead mount their
   own login through a git-ignored `docker-compose.override.yml` on their own
   machine; that does not work for anyone else.)
-- Nothing else: with no Kaggle key in `.env`, the first run downloads the nine
-  CSVs from the newest versioned copy in Cloud Storage
-  (`gs://<GCS_RAW_BUCKET>/olist/extract/<date>/<version>/`), using the same key, and
-  checks each against its recorded sha256; the log carries a warning that it
-  used the fallback. A Kaggle key in `.env` (`KAGGLE_API_TOKEN`, or the legacy
-  `KAGGLE_USERNAME` + `KAGGLE_KEY`) takes priority and is the normal source.
-  CSVs lying in `data/raw/` are never used on their own: for offline work set
-  `SOURCE_MODE=local` in `.env` on purpose.
+- A Kaggle key in `.env` (`KAGGLE_API_TOKEN`, or the legacy `KAGGLE_USERNAME` +
+  `KAGGLE_KEY`). The sensor finds new data by asking Kaggle for the dataset's
+  current version, so without a key it stops with a config error rather than
+  skipping quietly. The first run downloads the data and keeps one versioned copy in
+  Cloud Storage (`gs://<GCS_RAW_BUCKET>/olist/extract/<date>/<version>/`).
+- To rebuild from a copy already in Cloud Storage instead (a fresh environment, no
+  Kaggle account), set `SOURCE_MODE=gcs` in `.env`; it replays the newest
+  complete copy, or the one named in `GCS_SOURCE_COPY` (`<date>/<version>`),
+  checking each file against its recorded sha256. `SOURCE_MODE=local` (use the
+  CSVs in `data/raw/`) is for offline development only.
 
 **Start it**
 

@@ -1,4 +1,4 @@
-"""Extract the Olist export: Kaggle, or the last versioned copy in Cloud Storage.
+"""Extract the Olist export: Kaggle by default; a Cloud Storage replay or local CSVs by opt-in.
 
 This is the first step of the pipeline. It decides WHICH version of the source
 the run is processing, puts the nine CSVs where the rest of the pipeline reads
@@ -10,27 +10,26 @@ where it is.
 
 Source modes (SOURCE_MODE in .env; unset means "auto"):
 
-    auto     The default, and the production path.
-             1. Kaggle: KAGGLE_API_TOKEN (the newer single token) or the legacy
-                pair KAGGLE_USERNAME and KAGGLE_KEY is set. The dataset's
-                current Kaggle version number is the source version
-                ("kaggle-v2"), the files are downloaded fresh and a versioned
-                copy is made in Cloud Storage.
-             2. Fallback, with a warning in the log: no Kaggle key, but
-                GCP_PROJECT_ID and GCS_RAW_BUCKET are set. The nine CSVs come
-                from the newest versioned copy, are checked against the
-                sha256 checksums in its _extract.json, and are put in
-                data/raw/ (skipped when they are already there). The version
-                is the same "local-..." fingerprint those files give, so a
-                teammate with an empty data/raw/ processes the same version
-                as the machine that uploaded them, and the next tick skips.
-             3. Neither: an error that says what to set. The pipeline never
-                quietly processes whatever CSVs happen to be on disk.
+    auto     The default, and the production path: the Kaggle API. A Kaggle
+             key (KAGGLE_API_TOKEN, or the legacy pair KAGGLE_USERNAME and
+             KAGGLE_KEY) is required, because the sensor finds new data by
+             asking Kaggle for the dataset's current version number
+             ("kaggle-v2"). The files are downloaded fresh and a versioned
+             copy is made in Cloud Storage. With no key this fails loudly with
+             a config error: there is no silent skip and no fallback.
+    gcs      SOURCE_MODE=gcs, set on purpose: replay a versioned copy already
+             in Cloud Storage, for a rebuild or a fresh environment. It is the
+             newest complete copy, or the one named in GCS_SOURCE_COPY
+             (<date>/<version>, e.g. 2026-12-17/kaggle-v2). The nine CSVs are
+             checked against the sha256 checksums in its _extract.json and put
+             in data/raw/ (skipped when they are already there); no new copy is
+             made. The version is a "local-..." fingerprint of those checksums,
+             so the sensor starts one run for it and then skips.
     local    SOURCE_MODE=local, set on purpose: use the CSVs already in
-             data/raw/ as they are, ignoring Kaggle and the bucket's copies.
-             For offline development and CI fixtures, not for production. The
-             version is a fingerprint of their sha256 checksums
-             ("local-1a2b3c4d5e6f"), the same checksums the manifest records.
+             data/raw/ as they are. For offline development and test fixtures,
+             not for production. The version is a fingerprint of their sha256
+             checksums ("local-1a2b3c4d5e6f"), the same checksums the manifest
+             records.
 
 The Dagster sensor calls current_version() to decide whether there is anything
 new to run; the extract asset calls extract() to fetch it.
@@ -97,11 +96,11 @@ def raw_dir() -> Path:
 
 
 def source_mode() -> str:
-    """"auto" (Kaggle, else the last GCS copy) or "local" (SOURCE_MODE=local)."""
+    """"auto" (Kaggle, the default), "gcs" (replay a copy) or "local" (dev only)."""
     _load_env()
     mode = os.getenv("SOURCE_MODE", "").strip().lower() or "auto"
-    if mode not in ("auto", "local"):
-        raise ValueError(f"SOURCE_MODE={mode!r} is not valid: use 'auto' (the default) or 'local'.")
+    if mode not in ("auto", "gcs", "local"):
+        raise ValueError(f"SOURCE_MODE={mode!r} is not valid: use 'auto' (the default), 'gcs' or 'local'.")
     return mode
 
 
@@ -182,13 +181,29 @@ def _extract_prefix() -> str:
     return os.getenv("GCS_EXTRACT_PREFIX", "olist/extract").strip("/")
 
 
-def latest_gcs_extract(bucket) -> tuple[str, dict[str, str]]:
-    """The newest dated copy that has all nine files: (folder prefix, checksums).
+def named_gcs_copy() -> str:
+    """GCS_SOURCE_COPY: a specific <date>/<version> to replay, or "" for the newest."""
+    _load_env()
+    return os.getenv("GCS_SOURCE_COPY", "").strip().strip("/")
 
-    Reads only the small _extract.json records, never the CSVs, so the sensor
-    can call it on every tick.
+
+def latest_gcs_extract(bucket) -> tuple[str, dict[str, str]]:
+    """The copy to replay: GCS_SOURCE_COPY if set, else the newest complete one.
+
+    Returns (folder prefix, checksums). Reads only the small _extract.json
+    records, never the CSVs, so the sensor can call it on every tick.
     """
     root = _extract_prefix()
+    named = named_gcs_copy()
+    if named:
+        record = f"{root}/{named}/_extract.json"
+        blob = bucket.blob(record)
+        if not blob.exists():
+            raise FileNotFoundError(f"GCS_SOURCE_COPY={named}: no gs://{bucket.name}/{record}")
+        files = json.loads(blob.download_as_text()).get("files", {})
+        if not set(SOURCE_FILES) <= set(files):
+            raise FileNotFoundError(f"gs://{bucket.name}/{root}/{named} does not list all nine files.")
+        return f"{root}/{named}", {f: files[f] for f in sorted(SOURCE_FILES)}
     # Newest first by creation time: folder names sort by date, but not by
     # version within a day, and older copies have no version folder.
     records = [
@@ -235,23 +250,29 @@ def download_from_gcs(bucket, prefix: str, checksums: dict[str, str], target: Pa
 
 def no_source_error() -> RuntimeError:
     return RuntimeError(
-        "No source for the Olist CSVs. Set KAGGLE_API_TOKEN (or KAGGLE_USERNAME and "
-        "KAGGLE_KEY) in .env to download them, or GCP_PROJECT_ID and GCS_RAW_BUCKET to "
-        "use the last versioned copy in Cloud Storage. For offline development only, "
-        "put the CSVs in data/raw/ and set SOURCE_MODE=local."
+        "No Kaggle key. The sensor finds new data by asking Kaggle for the dataset's "
+        "current version, so set KAGGLE_API_TOKEN (or KAGGLE_USERNAME and KAGGLE_KEY) in "
+        ".env. To rebuild from a copy already in Cloud Storage, set SOURCE_MODE=gcs; for "
+        "offline development only, put the CSVs in data/raw/ and set SOURCE_MODE=local."
     )
+
+
+def _require_gcs() -> None:
+    if not gcs_configured():
+        raise RuntimeError("SOURCE_MODE=gcs needs GCP_PROJECT_ID and GCS_RAW_BUCKET in .env.")
 
 
 def current_version() -> str:
     """The version the next run would process. Used by the sensor."""
-    if source_mode() == "local":
+    mode = source_mode()
+    if mode == "local":
         return local_fingerprint(local_checksums(raw_dir()))
-    if kaggle_credentials_present():
-        return kaggle_version()
-    if gcs_configured():
-        log.warning("No Kaggle key: using the last versioned copy in Cloud Storage")
+    if mode == "gcs":
+        _require_gcs()
         _, checksums = latest_gcs_extract(_gcs_bucket())
         return local_fingerprint(checksums)
+    if kaggle_credentials_present():
+        return kaggle_version()
     raise no_source_error()
 
 
@@ -359,13 +380,12 @@ def read_local_record(directory: Path) -> Optional[dict]:
 def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractResult:
     directory = raw_dir()
     mode = source_mode()
-    if mode == "auto" and not kaggle_credentials_present():
-        if not gcs_configured():
-            raise no_source_error()
+    if mode == "gcs":
+        _require_gcs()
         bucket = _gcs_bucket()
         prefix, recorded = latest_gcs_extract(bucket)
         gcs_uri = f"gs://{bucket.name}/{prefix}"
-        log.warning("No Kaggle key: using the last versioned copy, %s", gcs_uri)
+        log.warning("SOURCE_MODE=gcs: replaying the versioned copy %s", gcs_uri)
         if not (local_files_present(directory) and local_checksums(directory) == recorded):
             download_from_gcs(bucket, prefix, recorded, directory)
         checksums = local_checksums(directory)
@@ -374,6 +394,8 @@ def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractR
         # the load step loads from that one.
         write_local_record(directory, version, checksums, gcs_uri)
         return ExtractResult(version, "gcs", directory, checksums, gcs_uri)
+    if mode == "auto" and not kaggle_credentials_present():
+        raise no_source_error()
 
     if mode == "local":
         log.info("SOURCE_MODE=local: using the CSVs already in %s", directory)

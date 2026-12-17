@@ -9,8 +9,8 @@ everything regardless of failure is scheduling, not orchestration.
 
 The asset graph:
 
-    olist_source_extract         Kaggle API download (or the last GCS copy when no
-            |                    Kaggle key is set) + a versioned copy in GCS
+    olist_source_extract         Kaggle API download + a versioned copy in GCS
+            |                    (SOURCE_MODE=gcs replays a copy instead)
     olist_source_manifest        checksums and row counts of the local CSVs
             |
     raw_file_quality_gate        GREAT EXPECTATIONS -- blocks everything below
@@ -125,9 +125,9 @@ def _run(context: AssetExecutionContext, args: list[str]) -> subprocess.Complete
     group_name="ingestion",
     description=(
         "Fetches the Olist export into data/raw/: downloaded with the Kaggle "
-        "API when a Kaggle key (KAGGLE_API_TOKEN) is set, otherwise the newest "
-        "copy in Cloud Storage (with a warning); the CSVs in data/raw/ are used "
-        "only with SOURCE_MODE=local. The files go to gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/"
+        "API (a Kaggle key is required; without one it fails with a config "
+        "error). SOURCE_MODE=gcs replays a copy already in Cloud Storage and "
+        "SOURCE_MODE=local uses the CSVs in data/raw/, both opt-in. The files go to gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/"
         "<date>/<version>/, the one copy BigQuery loads from, so every "
         "processed version can be traced to its exact files."
     ),
@@ -319,7 +319,7 @@ daily_schedule = ScheduleDefinition(
 )
 
 # How often the sensor checks. Six hours by default: Kaggle versions of this
-# dataset change rarely, and each check in local mode hashes ~120 MB of CSVs.
+# dataset change rarely, and each check in SOURCE_MODE=local hashes ~120 MB of CSVs.
 # Set OLIST_SENSOR_INTERVAL_SECONDS lower to watch it tick during a demo.
 SENSOR_INTERVAL_SECONDS = int(os.environ.get("OLIST_SENSOR_INTERVAL_SECONDS", 6 * 60 * 60))
 
@@ -331,8 +331,9 @@ SENSOR_INTERVAL_SECONDS = int(os.environ.get("OLIST_SENSOR_INTERVAL_SECONDS", 6 
     default_status=DefaultSensorStatus.RUNNING,
     description=(
         "Starts olist_full_pipeline when the source version changes: the Kaggle "
-        "dataset version when a Kaggle key is set, otherwise a fingerprint of "
-        "the local CSVs' sha256 checksums. The version is the run_key and the "
+        "dataset version (a Kaggle key is required; without one the tick fails "
+        "with a config error). With SOURCE_MODE=gcs or local it is a fingerprint "
+        "of that copy's or those CSVs' sha256 checksums. The version is the run_key and the "
         "cursor, so one version is processed once."
     ),
 )
