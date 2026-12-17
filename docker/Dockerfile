@@ -5,7 +5,11 @@
 # .dockerignore keeps them out, and docker-compose.yml mounts them at runtime.
 
 # Python 3.11: dbt does not support 3.14, and requirements.txt is pinned for it.
-FROM python:3.11-slim-bookworm
+# PYTHON_IMAGE lets a network that blocks Docker Hub pull the same official
+# image from a mirror, e.g.
+#   public.ecr.aws/docker/library/python:3.11-slim-bookworm
+ARG PYTHON_IMAGE=python:3.11-slim-bookworm
+FROM ${PYTHON_IMAGE}
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

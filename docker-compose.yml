@@ -9,6 +9,9 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        # Override only if Docker Hub is blocked on your network (see README).
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.11-slim-bookworm}
     image: olist-pipeline:local
     ports:
       - "127.0.0.1:3000:3000"      # UI on this machine only

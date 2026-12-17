@@ -165,6 +165,7 @@ docker compose down
 | `WARNING: GOOGLE_APPLICATION_CREDENTIALS=... is not a file` | `secrets/gcp-sa.json` is missing. If Docker created a *folder* with that name, delete it and put the key file there. |
 | `WARNING: found 0 of 9 Olist CSVs` | Copy the CSVs into `data/raw/`, or set the Kaggle key in `.env`. |
 | `/bin/sh^M: bad interpreter` | The repo was cloned with Windows line endings before `.gitattributes` was added. Re-clone. |
+| Build fails at `FROM python:3.11-slim-bookworm` with a timeout | Your network blocks Docker Hub. Build from AWS's mirror of the same official image: `PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.11-slim-bookworm docker compose up -d --build` (PowerShell: set `$env:PYTHON_IMAGE` first). |
 | Permission denied writing `docker-data` (Linux) | `sudo chown -R 1000:1000 docker-data data/raw` |
 
 ## Team
