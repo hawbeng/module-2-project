@@ -53,11 +53,11 @@ RUN cd dbt/olist \
 # The entrypoint starts as root only to make the mounted folders writable for
 # uid 1000 (Linux hosts create missing bind-mount folders as root), then drops
 # to the pipeline user before running anything.
-RUN chmod 0755 /app/docker/entrypoint.sh
+RUN chmod 0755 /app/docker/entrypoint.sh /app/docker/run-dagster.sh
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=180s --retries=3 \
   CMD curl -fsS http://localhost:3000/server_info || exit 1
 
-CMD ["dagster", "dev", "-f", "orchestration/definitions.py", "-h", "0.0.0.0", "-p", "3000"]
+CMD ["/app/docker/run-dagster.sh"]

@@ -28,3 +28,6 @@ services:
       - ./docker-data/dagster_home:/dagster_home        # runs, logs, sensor cursor
       - ./secrets/gcp-sa.json:/secrets/gcp-sa.json:ro   # service-account key (git-ignored)
     restart: unless-stopped
+    # A tiny init as PID 1 reaps finished child processes and passes stop
+    # signals on to the Dagster processes.
+    init: true
