@@ -4,6 +4,9 @@ This is the first step of the pipeline. It decides WHICH version of the source
 the run is processing, puts the nine CSVs where the rest of the pipeline reads
 them (LOCAL_RAW_DIR, default data/raw/), and keeps a dated copy in Cloud
 Storage so every processed version can be traced back to its exact files.
+That dated copy (gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/<version>/) is the
+only copy: BigQuery loads from it directly, and data/raw/_extract.json records
+where it is.
 
 Three modes, tried in this order:
 
@@ -15,7 +18,7 @@ Three modes, tried in this order:
              ("local-1a2b3c4d5e6f") -- the same checksums the manifest records.
     GCS      No Kaggle key and data/raw/ is missing files, but GCP_PROJECT_ID
              and GCS_RAW_BUCKET are set. The nine CSVs are downloaded from the
-             newest dated copy (gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/),
+             newest dated copy (gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/<version>/),
              checked against the sha256 checksums in its _extract.json, and
              put in data/raw/. The version is the same "local-..." fingerprint
              those files give, so a teammate who starts with an empty data/raw/
@@ -171,11 +174,16 @@ def latest_gcs_extract(bucket) -> tuple[str, dict[str, str]]:
     can call it on every tick.
     """
     root = _extract_prefix()
-    records = sorted(
-        (b.name for b in bucket.list_blobs(prefix=f"{root}/")
-         if b.name.endswith("/_extract.json")),
-        reverse=True,  # folders are ISO dates, so newest first
-    )
+    # Newest first by creation time: folder names sort by date, but not by
+    # version within a day, and older copies have no version folder.
+    records = [
+        b.name for b in sorted(
+            (b for b in bucket.list_blobs(prefix=f"{root}/")
+             if b.name.endswith("/_extract.json")),
+            key=lambda b: (b.time_created, b.name),
+            reverse=True,
+        )
+    ]
     for name in records:
         files = json.loads(bucket.blob(name).download_as_text()).get("files", {})
         if set(SOURCE_FILES) <= set(files):
@@ -244,35 +252,45 @@ def download_from_kaggle(api, target: Path) -> None:
             os.replace(tmp_path / name, target / name)
 
 
-def upload_dated_copy(directory: Path, version: str, checksums: dict[str, str],
-                      run_date: dt.date) -> Optional[str]:
-    """Copy the files to gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/.
+def dated_copy_prefix(version: str, run_date: dt.date) -> str:
+    """<GCS_EXTRACT_PREFIX>/<date>/<version>: one folder per version per day.
 
-    Returns the URI, or None when GCS is not configured (CI, a laptop with no
-    .env). Files already there at the same size are skipped, so rerunning the
-    same day costs nothing.
+    Keyed by version as well as date, so two versions on the same day (a
+    source that changes more than daily) never share a folder.
     """
-    _load_env()
-    project, bucket_name = os.getenv("GCP_PROJECT_ID"), os.getenv("GCS_RAW_BUCKET")
-    if not (project and bucket_name):
-        log.warning("GCP_PROJECT_ID / GCS_RAW_BUCKET not set: skipping the dated GCS copy")
-        return None
+    return f"{_extract_prefix()}/{run_date.isoformat()}/{version}"
 
-    from google.cloud import storage
 
-    prefix = f"{os.getenv('GCS_EXTRACT_PREFIX', 'olist/extract').strip('/')}/{run_date.isoformat()}"
-    bucket = storage.Client(project=project).bucket(bucket_name)
+def upload_dated_copy(directory: Path, version: str, checksums: dict[str, str],
+                      run_date: dt.date, bucket=None) -> Optional[str]:
+    """Copy the files to gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/<version>/.
+
+    This dated copy is the ONLY copy in Cloud Storage: BigQuery loads from it
+    directly (ingestion/load_olist.py). Returns the URI, or None when GCS is
+    not configured (CI, a laptop with no .env). A file is skipped only when
+    the object already there carries the same sha256, so rerunning costs
+    nothing and a changed file of the same size is still uploaded.
+    """
+    if bucket is None:
+        if not gcs_configured():
+            log.warning("GCP_PROJECT_ID / GCS_RAW_BUCKET not set: skipping the dated GCS copy")
+            return None
+        bucket = _gcs_bucket()
+
+    prefix = dated_copy_prefix(version, run_date)
     for name in sorted(SOURCE_FILES):
-        path = directory / name
         blob_name = f"{prefix}/{name}"
         existing = bucket.get_blob(blob_name)
-        if existing is not None and existing.size == path.stat().st_size:
-            log.info("skip      %-45s already in gs://%s/%s", name, bucket_name, blob_name)
+        if existing is not None and (existing.metadata or {}).get("sha256") == checksums[name]:
+            log.info("skip      %-45s already in gs://%s/%s", name, bucket.name, blob_name)
             continue
-        bucket.blob(blob_name).upload_from_filename(
-            path, content_type="text/csv", timeout=_UPLOAD_TIMEOUT, retry=_UPLOAD_RETRY
+        blob = bucket.blob(blob_name)
+        blob.metadata = {"sha256": checksums[name]}
+        blob.upload_from_filename(
+            str(directory / name), content_type="text/csv",
+            timeout=_UPLOAD_TIMEOUT, retry=_UPLOAD_RETRY,
         )
-        log.info("uploaded  %-45s -> gs://%s/%s", name, bucket_name, blob_name)
+        log.info("uploaded  %-45s -> gs://%s/%s", name, bucket.name, blob_name)
 
     # A small record next to the files says which version they are, so the
     # dated folder is self-describing without the Dagster run log.
@@ -287,7 +305,29 @@ def upload_dated_copy(directory: Path, version: str, checksums: dict[str, str],
         ),
         content_type="application/json",
     )
-    return f"gs://{bucket_name}/{prefix}"
+    return f"gs://{bucket.name}/{prefix}"
+
+
+# --------------------------------------------------------------------------- #
+# local record: which version is in data/raw/, and where its GCS copy is
+# --------------------------------------------------------------------------- #
+LOCAL_RECORD = "_extract.json"
+
+
+def write_local_record(directory: Path, version: str, checksums: dict[str, str],
+                       gcs_uri: Optional[str]) -> None:
+    """Note in data/raw/ which version the files are and where their dated copy is.
+
+    The load step reads this to load BigQuery straight from that copy instead
+    of uploading the files a second time.
+    """
+    (directory / LOCAL_RECORD).write_text(json.dumps(
+        {"version": version, "gcs_uri": gcs_uri, "files": checksums}, indent=2) + "\n")
+
+
+def read_local_record(directory: Path) -> Optional[dict]:
+    path = directory / LOCAL_RECORD
+    return json.loads(path.read_text()) if path.exists() else None
 
 
 def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractResult:
@@ -307,9 +347,11 @@ def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractR
         download_from_gcs(bucket, prefix, recorded, directory)
         checksums = local_checksums(directory)
         version = local_fingerprint(checksums)
-        # The files came from a dated copy already, so do not make another.
-        return ExtractResult(version, "gcs", directory, checksums,
-                             f"gs://{bucket.name}/{prefix}")
+        # The files came from a dated copy already, so do not make another:
+        # the load step loads from that one.
+        gcs_uri = f"gs://{bucket.name}/{prefix}"
+        write_local_record(directory, version, checksums, gcs_uri)
+        return ExtractResult(version, "gcs", directory, checksums, gcs_uri)
     else:
         log.info("No Kaggle key: using the CSVs already in %s", directory)
         checksums = local_checksums(directory)
@@ -319,6 +361,7 @@ def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractR
     gcs_uri = None
     if upload:
         gcs_uri = upload_dated_copy(directory, version, checksums, run_date or dt.date.today())
+    write_local_record(directory, version, checksums, gcs_uri)
     return ExtractResult(version, source, directory, checksums, gcs_uri)
 
 

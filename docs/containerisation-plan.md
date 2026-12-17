@@ -289,7 +289,8 @@ Same test as the local runs, in the container:
   - BigQuery Data Editor on `olist_raw` and the dbt datasets (`DBT_DEV_DATASET`
     and its `_staging` / `_marts` siblings),
   - Storage Object Admin on the `GCS_RAW_BUCKET` bucket (the loader reads
-    existing objects and writes both `olist/raw/v1/` and `olist/extract/<date>/`).
+    existing objects and writes `olist/extract/<date>/<version>/`, which BigQuery
+    loads from; `olist/raw/v1/` is no longer written).
   - Whoever owns the project creates the key; it must never be committed or
     pasted into chat.
 - **A `.gitignore` entry for `secrets/`.** The current `.gitignore` covers

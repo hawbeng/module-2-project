@@ -126,9 +126,10 @@ def _run(context: AssetExecutionContext, args: list[str]) -> subprocess.Complete
     description=(
         "Fetches the Olist export into data/raw/: downloaded with the Kaggle "
         "API when a Kaggle key (KAGGLE_API_TOKEN) is set, otherwise the CSVs "
-        "already there are used as they are. A dated copy goes to "
-        "gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<date>/ so every processed "
-        "version can be traced to its exact files."
+        "already there are used as they are, or else the newest copy in Cloud "
+        "Storage. The files go to gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/"
+        "<date>/<version>/, the one copy BigQuery loads from, so every "
+        "processed version can be traced to its exact files."
     ),
     compute_kind="kaggle",
     # A download or upload can fail on a network blip, and both overwrite
@@ -225,8 +226,9 @@ def raw_file_quality_gate(context: AssetExecutionContext) -> None:
     deps=[raw_file_quality_gate],
     group_name="ingestion",
     description=(
-        "Uploads the CSVs to the GCS landing prefix and loads them into the "
-        "olist_raw BigQuery dataset with explicit schemas, then reconciles "
+        "Loads the run's dated copy in GCS (checked against the manifest's "
+        "sha256s) into the olist_raw BigQuery dataset with explicit schemas, "
+        "with no second upload, then reconciles "
         "BigQuery row counts against the manifest. Uses WRITE_TRUNCATE, so it "
         "is idempotent and safe to retry."
     ),

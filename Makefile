@@ -65,7 +65,7 @@ manifest:  ## Checksum and row-count the local CSVs, no cloud calls
 gate: manifest  ## QUALITY GATE 1: validate the CSV files before loading
 	$(BIN)python quality/run_raw_gate.py
 
-ingest: gate  ## Upload to GCS and load into BigQuery raw, then reconcile
+ingest: gate  ## Load the dated GCS copy into BigQuery raw (uploads one if none matches), then reconcile
 	$(BIN)python ingestion/load_olist.py
 
 # ---------------------------------------------------------------------------

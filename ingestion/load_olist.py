@@ -3,8 +3,11 @@
 Pipeline for each of the nine source files:
 
     manifest (sha256, bytes, rows)
-        -> upload to GCS landing prefix
-        -> load into olist_raw._stg_<table> with an explicit schema
+        -> find the run's dated copy in GCS (gs://<bucket>/<GCS_EXTRACT_PREFIX>/
+           <date>/<version>/, written by the extract step and recorded in
+           data/raw/_extract.json); make one only if none matches the files
+        -> load into olist_raw._stg_<table> straight from that copy, with an
+           explicit schema
         -> rewrite as olist_raw.<table> with _batch_id / _loaded_at / _source_uri
         -> reconcile BigQuery row count against the manifest row count
 
@@ -15,7 +18,7 @@ Usage
 -----
     python ingestion/load_olist.py                 # full run
     python ingestion/load_olist.py --manifest-only # checksum + row count, no cloud
-    python ingestion/load_olist.py --skip-upload   # reuse objects already in GCS
+    python ingestion/load_olist.py --skip-upload   # fail rather than upload a copy
     python ingestion/load_olist.py --tables orders order_items
 """
 
@@ -34,7 +37,6 @@ import uuid
 from pathlib import Path
 
 from dotenv import load_dotenv
-from google.api_core.exceptions import GoogleAPICallError, RetryError
 from google.cloud import bigquery, storage
 from google.cloud.storage.retry import DEFAULT_RETRY
 
@@ -80,7 +82,6 @@ class Config:
     project_id: str
     location: str
     bucket: str
-    prefix: str
     dataset_raw: str
     local_raw_dir: Path
     snapshot_date: str
@@ -101,7 +102,6 @@ class Config:
             project_id=os.environ["GCP_PROJECT_ID"],
             location=os.getenv("GCP_LOCATION", "US"),
             bucket=os.environ["GCS_RAW_BUCKET"],
-            prefix=os.getenv("GCS_RAW_PREFIX", "olist/raw/v1").strip("/"),
             dataset_raw=os.getenv("BQ_DATASET_RAW", "olist_raw"),
             local_raw_dir=REPO_ROOT / os.getenv("LOCAL_RAW_DIR", "data/raw"),
             snapshot_date=os.getenv("OLIST_SNAPSHOT_DATE", ""),
@@ -167,7 +167,6 @@ def build_manifest(cfg: Config, tables: list[str]) -> dict:
         "source_url": cfg.source_url,
         "licence": cfg.licence,
         "snapshot_date": cfg.snapshot_date,
-        "gcs_uri_prefix": f"gs://{cfg.bucket}/{cfg.prefix}",
         "files": entries,
     }
     MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -220,66 +219,42 @@ _UPLOAD_RETRY = DEFAULT_RETRY.with_deadline(600.0)
 _UPLOAD_TIMEOUT = (60, 600)  # (connect, read) seconds, per HTTP request
 
 
-def upload(cfg: Config, manifest: dict) -> None:
-    client = storage.Client(project=cfg.project_id)
-    bucket = client.bucket(cfg.bucket)
+def resolve_dated_copy(cfg: Config, manifest: dict, allow_upload: bool = True) -> str:
+    """The GCS folder BigQuery loads from: the run's dated copy.
 
-    for entry in manifest["files"]:
-        blob_name = f"{cfg.prefix}/{entry['file']}"
-        local_path = cfg.local_raw_dir / entry["file"]
+    There is one copy of each version in Cloud Storage, made by the extract
+    step, and data/raw/_extract.json says where it is. It is used only if its
+    sha256 checksums match the files the manifest just measured, so BigQuery
+    never loads different bytes from those Gate 1 validated. When there is no
+    matching copy (``make ingest`` without the extract step, or CSVs replaced
+    by hand), one is made now from the local files.
 
-        # Skip files that are already correctly in GCS. Without this, retrying
-        # `make ingest` after ANY file fails re-uploads all nine from scratch --
-        # including the ones that already succeeded -- which on a slow
-        # connection can turn one bad file into ten minutes of wasted re-upload
-        # for files that were already fine.
-        #
-        # bucket.get_blob() does the existence check AND fetches metadata (incl.
-        # .size) in a single call, returning None if the object is absent --
-        # bucket.blob() alone only builds a local, unpopulated reference and
-        # .size would be None until a separate .reload(). Comparing byte size is
-        # sufficient here: a partial/failed upload never lands at the exact
-        # right size, and the manifest's sha256 is verified again once the file
-        # is loaded into BigQuery downstream.
-        existing = bucket.get_blob(blob_name, retry=DEFAULT_RETRY.with_deadline(30.0))
-        if existing is not None and existing.size == entry["bytes"]:
-            log.info("skip      %-30s already in gs://%s/%s (%s bytes)",
-                      entry["table"], cfg.bucket, blob_name, f"{existing.size:,}")
-            continue
+    Returns the folder path inside the bucket, without gs://<bucket>/.
+    """
+    # Imported here, not at the top: extract_olist imports this module.
+    import extract_olist
 
-        blob = bucket.blob(blob_name)
-        for attempt in (1, 2, 3):
-            try:
-                blob.upload_from_filename(
-                    local_path,
-                    content_type="text/csv",
-                    timeout=_UPLOAD_TIMEOUT,
-                    retry=_UPLOAD_RETRY,
-                )
-                log.info("uploaded  %-30s -> gs://%s/%s", entry["table"], cfg.bucket, blob.name)
-                break
-            except (RetryError, GoogleAPICallError, TimeoutError, ConnectionError) as exc:
-                if attempt == 3:
-                    raise SystemExit(
-                        f"\nUpload of {entry['file']} ({entry['bytes']:,} bytes) failed after "
-                        f"3 attempts: {exc}\n\n"
-                        "This is a network problem between this machine and Google Cloud "
-                        "Storage, not a bug in the data or the pipeline. Things worth trying:\n"
-                        "  - Re-run `make ingest` -- files already uploaded successfully are "
-                        "now skipped, so a retry only has to finish the one that failed.\n"
-                        "  - Try a wired connection, or a different network, if you are on "
-                        "campus/dorm wifi, a VPN, or behind a corporate proxy that inspects "
-                        "long HTTPS uploads.\n"
-                        "  - Temporarily disable antivirus/firewall software that inspects "
-                        "outbound HTTPS traffic -- this is a common cause of exactly this "
-                        "failure on Windows.\n"
-                        f"  - Upload the large file manually and rerun: "
-                        f"gsutil cp \"{local_path}\" gs://{cfg.bucket}/{cfg.prefix}/{entry['file']}"
-                    ) from exc
-                log.warning(
-                    "upload attempt %d/3 for %s failed (%s); retrying...",
-                    attempt, entry["file"], type(exc).__name__,
-                )
+    wanted = {e["file"]: e["sha256"] for e in manifest["files"]}
+    record = extract_olist.read_local_record(cfg.local_raw_dir)
+    bucket_uri = f"gs://{cfg.bucket}/"
+    if (record and (record.get("gcs_uri") or "").startswith(bucket_uri)
+            and all(record.get("files", {}).get(f) == s for f, s in wanted.items())):
+        log.info("loading from the extract's dated copy %s", record["gcs_uri"])
+        return record["gcs_uri"][len(bucket_uri):]
+
+    if not allow_upload:
+        raise SystemExit(
+            "--skip-upload: no dated copy in GCS matches the files in data/raw/. "
+            "Run `python ingestion/extract_olist.py` first."
+        )
+    log.info("no dated copy matches data/raw/: making one now")
+    checksums = extract_olist.local_checksums(cfg.local_raw_dir)
+    version = extract_olist.local_fingerprint(checksums)
+    bucket = storage.Client(project=cfg.project_id).bucket(cfg.bucket)
+    uri = extract_olist.upload_dated_copy(
+        cfg.local_raw_dir, version, checksums, dt.date.today(), bucket=bucket)
+    extract_olist.write_local_record(cfg.local_raw_dir, version, checksums, uri)
+    return uri[len(bucket_uri):]
 
 
 def load_schema(table: str) -> list[bigquery.SchemaField]:
@@ -290,11 +265,12 @@ def load_schema(table: str) -> list[bigquery.SchemaField]:
     ]
 
 
-def load_table(bq: bigquery.Client, cfg: Config, manifest: dict, entry: dict) -> int:
+def load_table(bq: bigquery.Client, cfg: Config, manifest: dict, entry: dict,
+               prefix: str) -> int:
     table = entry["table"]
     stage_ref = f"{cfg.project_id}.{cfg.dataset_raw}._stg_{table}"
     final_ref = f"{cfg.project_id}.{cfg.dataset_raw}.{table}"
-    uri = f"gs://{cfg.bucket}/{cfg.prefix}/{entry['file']}"
+    uri = f"gs://{cfg.bucket}/{prefix}/{entry['file']}"
 
     job_config = bigquery.LoadJobConfig(
         schema=load_schema(table),
@@ -359,7 +335,7 @@ def main() -> int:
     parser.add_argument("--manifest-only", action="store_true",
                         help="compute checksums and row counts without touching the cloud")
     parser.add_argument("--skip-upload", action="store_true",
-                        help="reuse objects already present in GCS")
+                        help="fail instead of uploading when no dated copy matches")
     parser.add_argument("--tables", nargs="*", default=sorted(SOURCE_FILES.values()),
                         help="subset of raw tables to process")
     args = parser.parse_args()
@@ -380,12 +356,11 @@ def main() -> int:
     bq = bigquery.Client(project=cfg.project_id, location=cfg.location)
     assert_location(bq, cfg)
 
-    if not args.skip_upload:
-        upload(cfg, manifest)
+    prefix = resolve_dated_copy(cfg, manifest, allow_upload=not args.skip_upload)
 
     loaded = {}
     for entry in manifest["files"]:
-        rows = load_table(bq, cfg, manifest, entry)
+        rows = load_table(bq, cfg, manifest, entry, prefix)
         loaded[entry["table"]] = rows
         log.info("loaded    %-30s %10s rows", entry["table"], f"{rows:,}")
 

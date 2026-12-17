@@ -33,11 +33,19 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
   because new data arrives overnight.
 - **Extract:** `olist_source_extract` downloads the dataset with the Kaggle API
   when a key is set, otherwise uses the CSVs already in `data/raw/`, and copies
-  them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/` with an
-  `_extract.json` naming the version and each file's sha256. If `data/raw/` is
+  them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/<version>/`
+  with an `_extract.json` naming the version and each file's sha256. A file
+  already there is skipped only if its sha256 matches. This dated copy is the
+  only copy in Cloud Storage; `data/raw/_extract.json` records where it is. If `data/raw/` is
   incomplete and there is no Kaggle key, it instead downloads the nine files
   from the newest complete dated copy, rejects any whose sha256 does not match,
   and makes no new copy.
+- **Load:** `olist_raw_tables` loads BigQuery straight from that dated copy, so
+  `_source_uri` in every raw table points at the exact versioned files. It
+  first checks that the copy's sha256s match the manifest, so BigQuery never
+  loads bytes Gate 1 did not validate; if none matches (for example
+  `make ingest` with no extract), it makes the copy itself. Nothing is written
+  to the old `olist/raw/v1/` landing folder any more.
 - **Failure:** if Gate 1 fails, the asset raises a Dagster `Failure` and the load
   and every dbt model are skipped.
 - **Retries:** `olist_raw_tables` retries twice, 30 seconds apart, because a

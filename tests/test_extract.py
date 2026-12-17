@@ -160,6 +160,11 @@ def test_incomplete_kaggle_download_leaves_existing_files_alone(raw, monkeypatch
 class FakeBlob:
     def __init__(self, bucket, name):
         self.bucket, self.name = bucket, name
+        self.metadata = None
+
+    @property
+    def time_created(self):
+        return self.bucket.created[self.name]
 
     def download_as_text(self):
         return self.bucket.objects[self.name].decode()
@@ -168,30 +173,50 @@ class FakeBlob:
         self.bucket.downloads += 1
         Path(filename).write_bytes(self.bucket.objects[self.name])
 
+    def upload_from_filename(self, filename, content_type=None, timeout=None, retry=None):
+        self.bucket.uploads += 1
+        self.bucket.put(self.name, Path(filename).read_bytes(), self.metadata)
+
+    def upload_from_string(self, data, content_type=None):
+        self.bucket.put(self.name, data.encode())
+
 
 class FakeBucket:
     name = "test-bucket"
 
     def __init__(self):
-        self.objects = {}
-        self.downloads = 0
+        self.objects, self.meta, self.created = {}, {}, {}
+        self.downloads = self.uploads = 0
+        self._clock = 0
 
-    def add_copy(self, date, contents):
-        """A dated copy as upload_dated_copy() writes it."""
+    def put(self, name, data, metadata=None):
+        self._clock += 1
+        self.objects[name], self.meta[name], self.created[name] = data, metadata, self._clock
+
+    def add_copy(self, folder, contents, files=None):
+        """A dated copy as upload_dated_copy() writes it, under olist/extract/<folder>."""
         import hashlib
 
-        prefix = f"olist/extract/{date}"
+        prefix = f"olist/extract/{folder}"
         checksums = {}
         for name, text in contents.items():
-            self.objects[f"{prefix}/{name}"] = text.encode()
             checksums[name] = hashlib.sha256(text.encode()).hexdigest()
-        self.objects[f"{prefix}/_extract.json"] = json.dumps({"files": checksums}).encode()
+            self.put(f"{prefix}/{name}", text.encode(), {"sha256": checksums[name]})
+        record = {"files": files if files is not None else checksums}
+        self.put(f"{prefix}/_extract.json", json.dumps(record).encode())
 
     def list_blobs(self, prefix):
         return [FakeBlob(self, n) for n in self.objects if n.startswith(prefix)]
 
     def blob(self, name):
         return FakeBlob(self, name)
+
+    def get_blob(self, name):
+        if name not in self.objects:
+            return None
+        blob = FakeBlob(self, name)
+        blob.metadata = self.meta[name]
+        return blob
 
 
 @pytest.fixture
@@ -203,8 +228,8 @@ def gcs(raw, monkeypatch):
     monkeypatch.setenv("GCS_RAW_BUCKET", FakeBucket.name)
     monkeypatch.delenv("GCS_EXTRACT_PREFIX", raising=False)
     bucket = FakeBucket()
-    bucket.add_copy("2026-12-01", {n: f"id\nold-{n}\n" for n in SOURCE_FILES})
-    bucket.add_copy("2026-12-17", {n: f"id\nnew-{n}\n" for n in SOURCE_FILES})
+    bucket.add_copy("2026-12-01", {n: f"id\nold-{n}\n" for n in SOURCE_FILES})  # old layout
+    bucket.add_copy("2026-12-17/kaggle-v2", {n: f"id\nnew-{n}\n" for n in SOURCE_FILES})
     monkeypatch.setattr(extract_olist, "_gcs_bucket", lambda: bucket)
     return bucket
 
@@ -212,7 +237,7 @@ def gcs(raw, monkeypatch):
 def test_empty_raw_dir_is_filled_from_the_newest_gcs_copy(raw, gcs):
     result = extract_olist.extract(upload=True)
     assert result.source == "gcs"
-    assert result.gcs_uri == "gs://test-bucket/olist/extract/2026-12-17"
+    assert result.gcs_uri == "gs://test-bucket/olist/extract/2026-12-17/kaggle-v2"
     assert (raw / "olist_orders_dataset.csv").read_text() == "id\nnew-olist_orders_dataset.csv\n"
     assert gcs.downloads == len(SOURCE_FILES)
 
@@ -233,16 +258,82 @@ def test_local_csvs_win_over_gcs(raw, gcs):
 
 
 def test_gcs_file_with_a_wrong_checksum_is_rejected(raw, gcs):
-    gcs.objects["olist/extract/2026-12-17/olist_orders_dataset.csv"] = b"tampered"
+    gcs.objects["olist/extract/2026-12-17/kaggle-v2/olist_orders_dataset.csv"] = b"tampered"
     with pytest.raises(RuntimeError, match="does not match"):
         extract_olist.extract(upload=False)
     assert not list(raw.iterdir())  # nothing half-written, temp dir gone too
 
 
 def test_incomplete_dated_copy_is_skipped(raw, gcs):
-    gcs.objects["olist/extract/2026-12-18/_extract.json"] = json.dumps(
-        {"files": {"olist_orders_dataset.csv": "abc"}}).encode()
-    assert extract_olist.extract(upload=False).gcs_uri.endswith("2026-12-17")
+    gcs.add_copy("2026-12-18/kaggle-v3", {}, files={"olist_orders_dataset.csv": "abc"})
+    assert extract_olist.extract(upload=False).gcs_uri.endswith("2026-12-17/kaggle-v2")
+
+
+def test_newest_copy_is_chosen_by_creation_time_not_folder_name(raw, gcs):
+    # Same day, two versions: "kaggle-v10" sorts before "kaggle-v9" by name,
+    # but it was written later, so it is the newest.
+    gcs.add_copy("2026-12-18/kaggle-v9", {n: f"id\nv9-{n}\n" for n in SOURCE_FILES})
+    gcs.add_copy("2026-12-18/kaggle-v10", {n: f"id\nv10-{n}\n" for n in SOURCE_FILES})
+    assert extract_olist.extract(upload=False).gcs_uri.endswith("2026-12-18/kaggle-v10")
+
+
+# --------------------------------------------------------------------------- #
+# dated copy: one folder per version per day, sha256-based skipping
+# --------------------------------------------------------------------------- #
+import datetime as dt  # noqa: E402
+
+DAY = dt.date(2026, 12, 18)
+
+
+def test_dated_copy_is_keyed_by_date_and_version(raw):
+    bucket = FakeBucket()
+    sums = extract_olist.local_checksums(raw)
+    uri = extract_olist.upload_dated_copy(raw, "kaggle-v3", sums, DAY, bucket=bucket)
+    assert uri == "gs://test-bucket/olist/extract/2026-12-18/kaggle-v3"
+    assert "olist/extract/2026-12-18/kaggle-v3/olist_orders_dataset.csv" in bucket.objects
+    record = json.loads(bucket.objects["olist/extract/2026-12-18/kaggle-v3/_extract.json"])
+    assert record["version"] == "kaggle-v3" and record["files"] == sums
+
+
+def test_two_versions_on_one_day_get_separate_folders(raw):
+    bucket = FakeBucket()
+    sums = extract_olist.local_checksums(raw)
+    extract_olist.upload_dated_copy(raw, "kaggle-v3", sums, DAY, bucket=bucket)
+    (raw / "olist_sellers_dataset.csv").write_text("id\nchanged\n")
+    sums2 = extract_olist.local_checksums(raw)
+    extract_olist.upload_dated_copy(raw, "kaggle-v4", sums2, DAY, bucket=bucket)
+    v3 = bucket.objects["olist/extract/2026-12-18/kaggle-v3/olist_sellers_dataset.csv"]
+    v4 = bucket.objects["olist/extract/2026-12-18/kaggle-v4/olist_sellers_dataset.csv"]
+    assert v3 != v4  # the earlier version is not overwritten
+
+
+def test_rerun_skips_files_with_the_same_sha256(raw):
+    bucket = FakeBucket()
+    sums = extract_olist.local_checksums(raw)
+    extract_olist.upload_dated_copy(raw, "v", sums, DAY, bucket=bucket)
+    first = bucket.uploads
+    extract_olist.upload_dated_copy(raw, "v", sums, DAY, bucket=bucket)
+    assert (first, bucket.uploads) == (len(SOURCE_FILES), len(SOURCE_FILES))
+
+
+def test_same_size_but_different_content_is_uploaded_again(raw):
+    bucket = FakeBucket()
+    name = "olist_sellers_dataset.csv"
+    (raw / name).write_text("id\naaaa\n")
+    extract_olist.upload_dated_copy(raw, "v", extract_olist.local_checksums(raw), DAY, bucket=bucket)
+    (raw / name).write_text("id\nbbbb\n")  # same size, different bytes
+    extract_olist.upload_dated_copy(raw, "v", extract_olist.local_checksums(raw), DAY, bucket=bucket)
+    assert bucket.objects[f"olist/extract/2026-12-18/v/{name}"] == b"id\nbbbb\n"
+
+
+def test_extract_records_the_copy_in_data_raw(raw, monkeypatch):
+    bucket = FakeBucket()
+    monkeypatch.setattr(extract_olist, "gcs_configured", lambda: True)
+    monkeypatch.setattr(extract_olist, "_gcs_bucket", lambda: bucket)
+    result = extract_olist.extract(upload=True, run_date=DAY)
+    record = extract_olist.read_local_record(raw)
+    assert record["gcs_uri"] == result.gcs_uri
+    assert record["version"] == result.version and record["files"] == result.files
 
 
 def test_no_dated_copy_is_a_clear_error(raw, gcs):
@@ -273,3 +364,55 @@ def test_new_version_after_an_old_cursor_starts_a_run():
     result = new_data_decision(cursor="kaggle-v2", version="kaggle-v3")
     assert isinstance(result, SensorResult)
     assert result.cursor == "kaggle-v3"
+
+
+# --------------------------------------------------------------------------- #
+# load step: BigQuery loads from the dated copy, never a second upload
+# --------------------------------------------------------------------------- #
+import load_olist  # noqa: E402
+
+
+def _cfg(raw):
+    return load_olist.Config(
+        project_id="proj", location="US", bucket=FakeBucket.name, dataset_raw="olist_raw",
+        local_raw_dir=raw, snapshot_date="", source_url="", licence="")
+
+
+def _manifest(raw):
+    sums = extract_olist.local_checksums(raw)
+    return {"files": [{"file": f, "sha256": s} for f, s in sums.items()]}
+
+
+def test_load_uses_the_recorded_copy_when_checksums_match(raw, monkeypatch):
+    sums = extract_olist.local_checksums(raw)
+    extract_olist.write_local_record(raw, "kaggle-v2", sums,
+                                     "gs://test-bucket/olist/extract/2026-12-18/kaggle-v2")
+    monkeypatch.setattr(load_olist.storage, "Client", lambda **kw: pytest.fail("uploaded"))
+    prefix = load_olist.resolve_dated_copy(_cfg(raw), _manifest(raw))
+    assert prefix == "olist/extract/2026-12-18/kaggle-v2"
+
+
+def test_load_makes_a_copy_when_the_local_files_changed(raw, monkeypatch):
+    sums = extract_olist.local_checksums(raw)
+    extract_olist.write_local_record(raw, "kaggle-v2", sums,
+                                     "gs://test-bucket/olist/extract/2026-12-18/kaggle-v2")
+    (raw / "olist_sellers_dataset.csv").write_text("id\nedited-by-hand\n")
+    bucket = FakeBucket()
+    monkeypatch.setattr(load_olist.storage, "Client",
+                        lambda **kw: type("C", (), {"bucket": lambda self, n: bucket})())
+    prefix = load_olist.resolve_dated_copy(_cfg(raw), _manifest(raw))
+    assert prefix.startswith("olist/extract/") and "/local-" in prefix
+    assert bucket.uploads == len(SOURCE_FILES)
+    assert extract_olist.read_local_record(raw)["gcs_uri"].endswith(prefix)
+
+
+def test_skip_upload_refuses_when_no_copy_matches(raw):
+    with pytest.raises(SystemExit, match="no dated copy"):
+        load_olist.resolve_dated_copy(_cfg(raw), _manifest(raw), allow_upload=False)
+
+
+def test_a_copy_in_another_bucket_is_not_used(raw, monkeypatch):
+    sums = extract_olist.local_checksums(raw)
+    extract_olist.write_local_record(raw, "v", sums, "gs://other-bucket/olist/extract/x/v")
+    with pytest.raises(SystemExit):
+        load_olist.resolve_dated_copy(_cfg(raw), _manifest(raw), allow_upload=False)
