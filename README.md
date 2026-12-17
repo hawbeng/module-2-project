@@ -120,8 +120,8 @@ read-only login.
 
 **You need**
 
-- Docker Desktop (or Rancher Desktop with the *dockerd (moby)* engine, or any
-  Docker engine with Compose v2).
+- Docker Desktop, Podman (see *Using Podman* below), Rancher Desktop with the
+  *dockerd (moby)* engine, or any Docker engine with Compose v2.
 - This repo cloned **outside** iCloud, OneDrive or Dropbox. Sync clients create
   conflict copies such as `foo 2.sql` that break dbt.
 - `.env` at the repo root (copy `.env.example`; on Windows keep the file name
@@ -171,6 +171,26 @@ docker compose down
 | `/bin/sh^M: bad interpreter` | The repo was cloned with Windows line endings before `.gitattributes` was added. Re-clone. |
 | Build fails at `FROM python:3.11-slim-bookworm` with a timeout | Your network blocks Docker Hub. Build from AWS's mirror of the same official image: `PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.11-slim-bookworm docker compose up -d --build` (PowerShell: set `$env:PYTHON_IMAGE` first). |
 | Permission denied writing `docker-data` (Linux) | `sudo chown -R 1000:1000 docker-data data/raw` |
+
+**Using Podman.** Tested on macOS with Podman 5 (`podman machine`, rootless).
+Use `podman compose` in place of `docker compose`; it runs the same
+`docker-compose.yml`.
+
+```bash
+podman machine start
+```
+
+```bash
+podman compose up -d --build
+```
+
+- `podman build` writes OCI images, which drop the `HEALTHCHECK`; nothing
+  depends on it. Add `--format docker` to a manual `podman build` to keep it.
+- *Linux only, not tested here:* on Fedora/RHEL with SELinux, add `:Z` to each
+  bind mount in a git-ignored `docker-compose.override.yml`, or the container
+  gets "permission denied". With rootless Podman on Linux, files in
+  `docker-data/` belong to a sub-UID on the host; fix ownership with
+  `podman unshare chown -R 1000:1000 docker-data data/raw`.
 
 ## Team
 
