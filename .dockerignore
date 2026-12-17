@@ -1,0 +1,36 @@
+# Secrets and local config: mounted at runtime, never baked into the image.
+.env
+.env.*
+!.env.example
+secrets/
+keys/
+credentials/
+*.key.json
+*service-account*.json
+*-sa.json
+
+# Data and state: mounted as volumes.
+data/
+docker-data/
+orchestration/.dagster_home/
+
+# Build output, rebuilt inside the image.
+dbt/olist/target/
+dbt/olist/dbt_packages/
+dbt/olist/logs/
+dbt/olist/profiles.yml
+dbt/olist/package-lock.concurrent-update-lock
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+
+# Not needed to run the pipeline.
+.git/
+.github/
+.claude/
+.DS_Store
+**/* 2.*
+notebooks/
+Courses/
+docs/
+*.ipynb

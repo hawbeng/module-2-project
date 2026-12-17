@@ -110,6 +110,63 @@ Expect `26 passed`. The dashboard opens at **http://localhost:8501**; the sideba
 | **`'make'`, `'conda'` or `'gcloud'` is not recognized** (Windows) | Use the commands in the Windows column, in the Anaconda Prompt; open a new terminal after installing gcloud. |
 | **Port 8501 is already in use** | Stop the other dashboard, or add `--server.port 8502`. |
 
+## Run with Docker
+
+Runs the whole pipeline (extract, manifest, Gate 1, load, dbt) in one container
+with the Dagster UI, on Intel or Apple-silicon Macs, Windows (WSL2) and Linux.
+No conda, gcloud or dbt install needed. The container **writes** to BigQuery and
+GCS, so it needs a service-account key with write access, not a teammate's
+read-only login.
+
+**You need**
+
+- Docker Desktop (or Rancher Desktop with the *dockerd (moby)* engine, or any
+  Docker engine with Compose v2).
+- This repo cloned **outside** iCloud, OneDrive or Dropbox. Sync clients create
+  conflict copies such as `foo 2.sql` that break dbt.
+- `.env` at the repo root (copy `.env.example`; on Windows keep the file name
+  exactly `.env`).
+- The service-account key, saved as `secrets/gcp-sa.json`. Ask the project
+  owner for it. Never commit it or paste it into chat; `secrets/` is git-ignored.
+- The nine Olist CSVs in `data/raw/`, unless `KAGGLE_USERNAME` and `KAGGLE_KEY`
+  are set in `.env` (then the pipeline downloads them).
+
+**Start it**
+
+```bash
+docker compose up -d --build
+```
+
+The first build takes several minutes. Then open http://localhost:3000.
+
+**What you should see.** `olist_new_data_sensor` is on and checks every
+`OLIST_SENSOR_INTERVAL_SECONDS` (6 hours by default; put
+`OLIST_SENSOR_INTERVAL_SECONDS=60` in `.env` to watch it):
+
+- **Tick 1:** "1 run requested". The `olist_full_pipeline` run takes about 10
+  minutes and ends green (dbt: 194 pass, 5 warn).
+- **Tick 2 onwards:** "0 runs requested", with the reason *no new data (source
+  version local-... already processed)*.
+
+Dagster's history and the sensor's memory live in `docker-data/dagster_home/`,
+so they survive `docker compose down` and restarts. Delete that folder to make
+the sensor treat the current data as new again.
+
+```bash
+docker compose logs -f dagster
+```
+
+```bash
+docker compose down
+```
+
+| Problem | Fix |
+|---|---|
+| `WARNING: GOOGLE_APPLICATION_CREDENTIALS=... is not a file` | `secrets/gcp-sa.json` is missing. If Docker created a *folder* with that name, delete it and put the key file there. |
+| `WARNING: found 0 of 9 Olist CSVs` | Copy the CSVs into `data/raw/`, or set the Kaggle key in `.env`. |
+| `/bin/sh^M: bad interpreter` | The repo was cloned with Windows line endings before `.gitattributes` was added. Re-clone. |
+| Permission denied writing `docker-data` (Linux) | `sudo chown -R 1000:1000 docker-data data/raw` |
+
 ## Team
 
 | Role | Owner |

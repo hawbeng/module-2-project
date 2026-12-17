@@ -1,0 +1,18 @@
+# dbt profile used inside the container. No secrets: every value comes from
+# the environment (.env via docker-compose.yml).
+#
+# method: oauth uses Google's default credentials, which read the
+# service-account key named by GOOGLE_APPLICATION_CREDENTIALS. The same
+# profile therefore works with a mounted key and needs no personal login.
+olist_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: "{{ env_var('DBT_DEV_DATASET') }}"
+      location: "{{ env_var('GCP_LOCATION', 'US') }}"
+      threads: 4
+      timeout_seconds: 600
+      priority: interactive

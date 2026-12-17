@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Files that run inside the Linux container must keep LF endings even on a
+# Windows checkout, or the shell rejects them ("/bin/sh^M: bad interpreter").
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker/* text eol=lf
