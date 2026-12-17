@@ -29,6 +29,18 @@ if [ "$csv_count" -lt 9 ] && { [ -z "${KAGGLE_USERNAME:-}" ] || [ -z "${KAGGLE_K
     echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_USERNAME and KAGGLE_KEY in .env." >&2
 fi
 
+# setpriv changes the user but not HOME; tools that write to ~ (Dagster's
+# telemetry id, dbt) would otherwise try /root and fail.
+export HOME=/home/pipeline
+
+# Dagster instance settings. Only written if absent, so a teammate's own
+# dagster.yaml in docker-data/dagster_home is kept. Telemetry is off so the
+# container makes no calls home (which can also stall on restricted networks).
+if [ ! -f "$DAGSTER_HOME/dagster.yaml" ]; then
+    printf 'telemetry:\n  enabled: false\n' > "$DAGSTER_HOME/dagster.yaml"
+    chown "$PIPELINE_UID:$PIPELINE_GID" "$DAGSTER_HOME/dagster.yaml" 2>/dev/null || true
+fi
+
 # Parse the dbt project once, with the real settings, so the manifest Dagster
 # loads names the real GCP project. Packages are already in the image, so
 # this needs no network. (OLIST_SKIP_DBT_PREPARE stops every Dagster process
