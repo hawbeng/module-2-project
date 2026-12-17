@@ -128,6 +128,10 @@ read-only login.
   exactly `.env`).
 - The service-account key, saved as `secrets/gcp-sa.json`. Ask the project
   owner for it. Never commit it or paste it into chat; `secrets/` is git-ignored.
+  Every teammate needs this key: a personal gcloud login is not enough, because
+  teammates' logins are read-only. (The project owner may instead mount their
+  own login through a git-ignored `docker-compose.override.yml` on their own
+  machine; that does not work for anyone else.)
 - The nine Olist CSVs in `data/raw/`, unless `KAGGLE_USERNAME` and `KAGGLE_KEY`
   are set in `.env` (then the pipeline downloads them).
 

@@ -33,6 +33,8 @@ ingestion/output/
 
 # --- Docker ---
 docker-data/
+# Personal, machine-specific overrides (e.g. a mounted gcloud login).
+docker-compose.override.yml
 
 # --- Dagster ---
 orchestration/.dagster/
