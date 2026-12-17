@@ -13,7 +13,7 @@ Assumed choices, to confirm (see section 8):
 
 | Choice | Assumed |
 |---|---|
-| Container layout | One container running `dagster dev` (web UI + daemon, so the sensor ticks) |
+| Container layout | One container running the web UI and the daemon (so the sensor ticks). *Built as `dagster-webserver` + `dagster-daemon` under `docker/run-dagster.sh`: `dagster dev` hung at start-up in the container.* |
 | Landing zone | Google Cloud Storage stays the landing zone; BigQuery stays the warehouse |
 | Local state | Host folders mapped as volumes for the CSVs and for `DAGSTER_HOME` |
 
@@ -150,8 +150,10 @@ Notes:
   run, and the evidence that matters is in Dagster's run history and BigQuery.
 - `dbt parse` at build time also proves the image is consistent; the build fails
   early if packages are broken.
-- `dagster dev` is a development server, which suits the one-container choice
-  but is not a production deployment (see section 8).
+- *As built:* `dagster dev` hung at start-up inside the container, so the
+  image runs `dagster-webserver` and `dagster-daemon` directly (the production
+  commands) under `docker/run-dagster.sh`, still in one container with SQLite
+  storage, which is not a production deployment (see section 8).
 
 ### 4.4 `docker-compose.yml`
 
