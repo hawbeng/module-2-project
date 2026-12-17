@@ -4,7 +4,7 @@
 dagster-dbt turning every dbt test into an asset check.
 
 ```
-olist_source_extract      Kaggle API download (local CSVs when no key) + dated GCS copy
+olist_source_extract      Kaggle API download (SOURCE_MODE=gcs replays a GCS copy; local is dev only)
         |
 olist_source_manifest     checksums and row counts of the local CSVs
         |
@@ -17,10 +17,13 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
 
 - **Job:** `olist_full_pipeline` materialises every asset in order.
 - **Sensor:** `olist_new_data_sensor` (on by default) checks the source version
-  every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With `KAGGLE_USERNAME`
-  and `KAGGLE_KEY` set, the version is the Kaggle dataset version (`kaggle-v2`);
-  without them it is a fingerprint of the local CSVs' sha256 checksums
-  (`local-1129b4e27ab2`), the same checksums the manifest records. A version the
+  every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With a Kaggle key
+  (`KAGGLE_API_TOKEN`, or `KAGGLE_USERNAME` + `KAGGLE_KEY`) set, the version is the Kaggle dataset version (`kaggle-v2`);
+  without a key the sensor stops with a config error. Two explicit modes
+  change that: `SOURCE_MODE=gcs` fingerprints the checksums in the replayed
+  copy's `_extract.json` (read without downloading the files), and
+  `SOURCE_MODE=local` (offline development) fingerprints the CSVs in
+  `data/raw/`. A version the
   cursor has not seen starts `olist_full_pipeline` with `run_key` set to the
   version; the same version is skipped with "no new data".
 - **Schedule:** `olist_daily_refresh` runs it at 02:00 Asia/Singapore. It is
@@ -29,9 +32,22 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
   schedule exists to prove the pipeline reruns cleanly and to catch drift, not
   because new data arrives overnight.
 - **Extract:** `olist_source_extract` downloads the dataset with the Kaggle API
-  when a key is set, otherwise uses the CSVs already in `data/raw/`. Either way
-  it copies them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/`
-  with an `_extract.json` naming the version.
+  when a key is set and copies it to
+  `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/<version>/`
+  with an `_extract.json` naming the version and each file's sha256. A file
+  already there is skipped only if its sha256 matches. This versioned copy is
+  the only copy in Cloud Storage; `data/raw/_extract.json` records where it is.
+  With no Kaggle key it stops with a config error. `SOURCE_MODE=gcs` instead
+  replays the newest complete versioned copy (or `GCS_SOURCE_COPY`): it
+  downloads the nine files (unless `data/raw/` already matches), rejects any
+  whose sha256 does not match, and makes no new copy. CSVs in `data/raw/` are
+  used only with `SOURCE_MODE=local`.
+- **Load:** `olist_raw_tables` loads BigQuery straight from that dated copy, so
+  `_source_uri` in every raw table points at the exact versioned files. It
+  first checks that the copy's sha256s match the manifest, so BigQuery never
+  loads bytes Gate 1 did not validate; if none matches (for example
+  `make ingest` with no extract), it makes the copy itself. Nothing is written
+  to the old `olist/raw/v1/` landing folder any more.
 - **Failure:** if Gate 1 fails, the asset raises a Dagster `Failure` and the load
   and every dbt model are skipped.
 - **Retries:** `olist_raw_tables` retries twice, 30 seconds apart, because a

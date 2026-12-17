@@ -1,0 +1,33 @@
+# One container: Dagster web UI + daemon (so olist_new_data_sensor ticks),
+# dbt and Great Expectations. Quick start: README.md, "Run with Docker".
+#
+# Every host path is relative to this file, so the same file works on any
+# machine. Keep the repo OUT of iCloud/OneDrive/Dropbox folders: sync clients
+# create conflict copies in dagster_home and break runs.
+services:
+  dagster:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        # Override only if Docker Hub is blocked on your network (see README).
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.11-slim-bookworm}
+    image: olist-pipeline:local
+    ports:
+      - "127.0.0.1:3000:3000"      # UI on this machine only
+    env_file:
+      - .env                       # project config + Kaggle key; read at runtime, never baked in
+    environment:
+      # Container paths. These win over anything in .env.
+      DAGSTER_HOME: /dagster_home
+      DBT_PROFILES_DIR: /app/docker
+      LOCAL_RAW_DIR: data/raw
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+    volumes:
+      - ./data/raw:/app/data/raw                        # the nine Olist CSVs
+      - ./docker-data/dagster_home:/dagster_home        # runs, logs, sensor cursor
+      - ./secrets/gcp-sa.json:/secrets/gcp-sa.json:ro   # service-account key (git-ignored)
+    restart: unless-stopped
+    # A tiny init as PID 1 reaps finished child processes and passes stop
+    # signals on to the Dagster processes.
+    init: true

@@ -110,6 +110,97 @@ Expect `26 passed`. The dashboard opens at **http://localhost:8501**; the sideba
 | **`'make'`, `'conda'` or `'gcloud'` is not recognized** (Windows) | Use the commands in the Windows column, in the Anaconda Prompt; open a new terminal after installing gcloud. |
 | **Port 8501 is already in use** | Stop the other dashboard, or add `--server.port 8502`. |
 
+## Run with Docker
+
+Runs the whole pipeline (extract, manifest, Gate 1, load, dbt) in one container
+with the Dagster UI, on Intel or Apple-silicon Macs, Windows (WSL2) and Linux.
+No conda, gcloud or dbt install needed. The container **writes** to BigQuery and
+GCS, so it needs a service-account key with write access, not a teammate's
+read-only login.
+
+**You need**
+
+- Docker Desktop, Podman (see *Using Podman* below), Rancher Desktop with the
+  *dockerd (moby)* engine, or any Docker engine with Compose v2.
+- This repo cloned **outside** iCloud, OneDrive or Dropbox. Sync clients create
+  conflict copies such as `foo 2.sql` that break dbt.
+- `.env` at the repo root (copy `.env.example`; on Windows keep the file name
+  exactly `.env`).
+- The service-account key, saved as `secrets/gcp-sa.json`. Ask the project
+  owner for it. Never commit it or paste it into chat; `secrets/` is git-ignored.
+  Every teammate needs this key: a personal gcloud login is not enough, because
+  teammates' logins are read-only. (The project owner may instead mount their
+  own login through a git-ignored `docker-compose.override.yml` on their own
+  machine; that does not work for anyone else.)
+- A Kaggle key in `.env` (`KAGGLE_API_TOKEN`, or the legacy `KAGGLE_USERNAME` +
+  `KAGGLE_KEY`). The sensor finds new data by asking Kaggle for the dataset's
+  current version, so without a key it stops with a config error rather than
+  skipping quietly. The first run downloads the data and keeps one versioned copy in
+  Cloud Storage (`gs://<GCS_RAW_BUCKET>/olist/extract/<date>/<version>/`).
+- To rebuild from a copy already in Cloud Storage instead (a fresh environment, no
+  Kaggle account), set `SOURCE_MODE=gcs` in `.env`; it replays the newest
+  complete copy, or the one named in `GCS_SOURCE_COPY` (`<date>/<version>`),
+  checking each file against its recorded sha256. `SOURCE_MODE=local` (use the
+  CSVs in `data/raw/`) is for offline development only.
+
+**Start it**
+
+```bash
+docker compose up -d --build
+```
+
+The first build takes several minutes. Then open http://localhost:3000.
+
+**What you should see.** `olist_new_data_sensor` is on and checks every
+`OLIST_SENSOR_INTERVAL_SECONDS` (6 hours by default; put
+`OLIST_SENSOR_INTERVAL_SECONDS=60` in `.env` to watch it):
+
+- **Tick 1:** "1 run requested". The `olist_full_pipeline` run takes about 10
+  minutes and ends green (dbt: 194 pass, 5 warn).
+- **Tick 2 onwards:** "0 runs requested", with the reason *no new data (source
+  version local-... already processed)*.
+
+Dagster's history and the sensor's memory live in `docker-data/dagster_home/`,
+so they survive `docker compose down` and restarts. Delete that folder to make
+the sensor treat the current data as new again.
+
+```bash
+docker compose logs -f dagster
+```
+
+```bash
+docker compose down
+```
+
+| Problem | Fix |
+|---|---|
+| `WARNING: GOOGLE_APPLICATION_CREDENTIALS=... is not a file` | `secrets/gcp-sa.json` is missing. If Docker created a *folder* with that name, delete it and put the key file there. |
+| `WARNING: found 0 of 9 Olist CSVs ... no GCS bucket` | Set `GCP_PROJECT_ID` and `GCS_RAW_BUCKET` in `.env` (the CSVs then come from Cloud Storage), copy the CSVs into `data/raw/`, or set the Kaggle key. |
+| `No complete dated copy ... under gs://...` | Nobody has run the pipeline with the CSVs yet. Run it once on a machine that has them. |
+| `/bin/sh^M: bad interpreter` | The repo was cloned with Windows line endings before `.gitattributes` was added. Re-clone. |
+| Build fails at `FROM python:3.11-slim-bookworm` with a timeout | Your network blocks Docker Hub. Build from AWS's mirror of the same official image: `PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.11-slim-bookworm docker compose up -d --build` (PowerShell: set `$env:PYTHON_IMAGE` first). |
+| Permission denied writing `docker-data` (Linux) | `sudo chown -R 1000:1000 docker-data data/raw` |
+
+**Using Podman.** Tested on macOS with Podman 5 (`podman machine`, rootless).
+Use `podman compose` in place of `docker compose`; it runs the same
+`docker-compose.yml`.
+
+```bash
+podman machine start
+```
+
+```bash
+podman compose up -d --build
+```
+
+- `podman build` writes OCI images, which drop the `HEALTHCHECK`; nothing
+  depends on it. Add `--format docker` to a manual `podman build` to keep it.
+- *Linux only, not tested here:* on Fedora/RHEL with SELinux, add `:Z` to each
+  bind mount in a git-ignored `docker-compose.override.yml`, or the container
+  gets "permission denied". With rootless Podman on Linux, files in
+  `docker-data/` belong to a sub-UID on the host; fix ownership with
+  `podman unshare chown -R 1000:1000 docker-data data/raw`.
+
 ## Team
 
 | Role | Owner |

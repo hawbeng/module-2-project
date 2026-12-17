@@ -1,0 +1,95 @@
+name: Docker image
+
+# Builds the pipeline image for Intel/Windows (amd64) and Apple silicon /
+# Arm (arm64) teammates, each on a native runner, then starts it and waits
+# for the Dagster UI. No secrets: the container starts without a Google
+# Cloud key or the CSVs (it only warns), so this proves the image builds and
+# boots, not a BigQuery run. Nothing is pushed to a registry.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/docker]
+    paths:
+      - docker/**
+      - docker-compose.yml
+      - requirements.txt
+      - orchestration/**
+      - ingestion/**
+      - dbt/**
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - docker/**
+      - docker-compose.yml
+      - requirements.txt
+      - .github/workflows/docker.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and start (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        id: build
+        run: |
+          start=$(date +%s)
+          docker buildx build --platform ${{ matrix.platform }} \
+            -f docker/Dockerfile -t olist-pipeline:ci --load .
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      - name: Start container and wait for the Dagster UI
+        id: start
+        run: |
+          mkdir -p dagster_home
+          start=$(date +%s)
+          docker run -d --name olist -p 3000:3000 \
+            -e GCP_PROJECT_ID=ci-placeholder \
+            -e DBT_DEV_DATASET=ci \
+            -e OLIST_SENSOR_INTERVAL_SECONDS=60 \
+            -v "$PWD/dagster_home:/dagster_home" \
+            olist-pipeline:ci
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000/server_info; then
+              echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+              echo "UI up after $(( $(date +%s) - start ))s"
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' olist)" != "true" ]; then
+              echo "Container stopped"; break
+            fi
+            sleep 5
+          done
+          docker logs olist 2>&1 | tail -80
+          exit 1
+
+      - name: Summary
+        if: always()
+        run: |
+          size=$(docker image inspect olist-pipeline:ci --format '{{.Size}}' 2>/dev/null || echo 0)
+          {
+            echo "### ${{ matrix.platform }}"
+            echo "- Build time: ${{ steps.build.outputs.seconds }} s"
+            echo "- Image size: $(( size / 1000000 )) MB"
+            echo "- UI up after: ${{ steps.start.outputs.seconds }} s"
+          } >> "$GITHUB_STEP_SUMMARY"
+          docker logs olist 2>&1 | grep -E "WARNING|Serving|ERROR" | head -20 || true

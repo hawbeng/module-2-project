@@ -1,5 +1,6 @@
 # --- Secrets ---
 .env
+secrets/
 *.key.json
 *service-account*.json
 *-sa.json
@@ -29,6 +30,11 @@ dbt/olist/profiles.yml
 # --- Meltano ---
 ingestion/.meltano/
 ingestion/output/
+
+# --- Docker ---
+docker-data/
+# Personal, machine-specific overrides (e.g. a mounted gcloud login).
+docker-compose.override.yml
 
 # --- Dagster ---
 orchestration/.dagster/
