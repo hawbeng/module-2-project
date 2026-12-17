@@ -4,14 +4,37 @@
     {
       "name": "dashboard",
       "runtimeExecutable": "/Users/dongsunyeom/miniconda3/envs/bd-m2-g2/bin/streamlit",
-      "runtimeArgs": ["run", "dashboard/app.py", "--server.port", "8501", "--server.headless", "true"],
+      "runtimeArgs": [
+        "run",
+        "dashboard/app.py",
+        "--server.port",
+        "8501",
+        "--server.headless",
+        "true"
+      ],
       "port": 8501
     },
     {
       "name": "dashboard-local",
       "runtimeExecutable": "/Users/tohhb85/miniconda3/envs/bd-m2-g2/bin/streamlit",
-      "runtimeArgs": ["run", "dashboard/app.py", "--server.port", "8501", "--server.headless", "true"],
+      "runtimeArgs": [
+        "run",
+        "dashboard/app.py",
+        "--server.port",
+        "8501",
+        "--server.headless",
+        "true"
+      ],
       "port": 8501
+    },
+    {
+      "name": "dagster-local",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "cd \"/Users/tohhb85/Library/Mobile Documents/com~apple~CloudDocs/Github/module-2-project\" && export PATH=$HOME/miniconda3/envs/bd-m2-g2/bin:$PATH DAGSTER_HOME=$PWD/orchestration/.dagster_home DBT_PROFILES_DIR=$PWD/dbt/olist OLIST_SENSOR_INTERVAL_SECONDS=${OLIST_SENSOR_INTERVAL_SECONDS:-60} && exec dagster dev -f orchestration/definitions.py -p 3000"
+      ],
+      "port": 3000
     }
   ]
 }

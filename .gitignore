@@ -32,6 +32,7 @@ ingestion/output/
 
 # --- Dagster ---
 orchestration/.dagster/
+orchestration/.dagster_home/
 orchestration/tmp*/
 orchestration/storage/
 orchestration/logs/
