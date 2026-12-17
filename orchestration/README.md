@@ -4,6 +4,8 @@
 dagster-dbt turning every dbt test into an asset check.
 
 ```
+olist_source_extract      Kaggle API download (local CSVs when no key) + dated GCS copy
+        |
 olist_source_manifest     checksums and row counts of the local CSVs
         |
 raw_file_quality_gate     QUALITY GATE 1 (Great Expectations); a failure stops everything below
@@ -14,9 +16,22 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
 ```
 
 - **Job:** `olist_full_pipeline` materialises every asset in order.
-- **Schedule:** `olist_daily_refresh` runs it at 02:00 Asia/Singapore. Olist is a
-  static export, so the schedule exists to prove the pipeline reruns cleanly and
-  to catch drift, not because new data arrives overnight.
+- **Sensor:** `olist_new_data_sensor` (on by default) checks the source version
+  every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With `KAGGLE_USERNAME`
+  and `KAGGLE_KEY` set, the version is the Kaggle dataset version (`kaggle-v2`);
+  without them it is a fingerprint of the local CSVs' sha256 checksums
+  (`local-1129b4e27ab2`), the same checksums the manifest records. A version the
+  cursor has not seen starts `olist_full_pipeline` with `run_key` set to the
+  version; the same version is skipped with "no new data".
+- **Schedule:** `olist_daily_refresh` runs it at 02:00 Asia/Singapore. It is
+  defined but **stopped by default**, since the sensor now starts runs; switch
+  it on in the UI for a fixed nightly rerun. Olist is a static export, so the
+  schedule exists to prove the pipeline reruns cleanly and to catch drift, not
+  because new data arrives overnight.
+- **Extract:** `olist_source_extract` downloads the dataset with the Kaggle API
+  when a key is set, otherwise uses the CSVs already in `data/raw/`. Either way
+  it copies them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/`
+  with an `_extract.json` naming the version.
 - **Failure:** if Gate 1 fails, the asset raises a Dagster `Failure` and the load
   and every dbt model are skipped.
 - **Retries:** `olist_raw_tables` retries twice, 30 seconds apart, because a
@@ -33,7 +48,20 @@ export DAGSTER_HOME=$PWD/orchestration/.dagster_home
 dagster dev -f orchestration/definitions.py
 ```
 
-Then open the Dagster UI, select `olist_full_pipeline` and materialise all.
+Then open the Dagster UI, select `olist_full_pipeline` and materialise all, or
+let the sensor start it. To watch the sensor tick during a demo:
+
+```bash
+export OLIST_SENSOR_INTERVAL_SECONDS=60
+```
+
+If `profiles.yml` lives in `dbt/olist/` rather than `~/.dbt/`, also
+`export DBT_PROFILES_DIR=$PWD/dbt/olist`.
+
+**Do not run Dagster from a folder synced by iCloud Drive (or a similar sync
+client).** Every Dagster step re-parses the dbt project, and the sync client
+creates conflict copies such as `dbt_packages/dbt_utils/.../foo 2.sql`, which
+dbt then rejects as duplicate macros. Use a clone outside the synced folder.
 
 Without Dagster, `make all` runs the same steps in order (gate, ingest, build,
 unit tests), and `make evidence` copies the test artifacts into `docs/evidence/`.

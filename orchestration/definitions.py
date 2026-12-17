@@ -9,6 +9,8 @@ everything regardless of failure is scheduling, not orchestration.
 
 The asset graph:
 
+    olist_source_extract         Kaggle API download (or the local CSVs when no
+            |                    Kaggle key is set) + a dated copy in GCS
     olist_source_manifest        checksums and row counts of the local CSVs
             |
     raw_file_quality_gate        GREAT EXPECTATIONS -- blocks everything below
@@ -17,6 +19,13 @@ The asset graph:
             |
     dbt assets (via dagster-dbt) stg_* -> int_* -> dim_*/fct_*/agg_*
                                  each dbt test is an asset check
+
+What starts a run:
+    olist_new_data_sensor        checks the source version (Kaggle version
+                                 number, or the CSV checksums) against its
+                                 cursor; a new version starts the full job,
+                                 the same version is skipped with "no new data"
+    olist_daily_refresh          02:00 schedule, kept but STOPPED by default
 
 Run locally:
     export DAGSTER_HOME=$PWD/orchestration/.dagster_home
@@ -37,17 +46,26 @@ from typing import Any, Mapping, Optional
 from dagster import (
     AssetExecutionContext,
     AssetSpec,
+    DefaultScheduleStatus,
+    DefaultSensorStatus,
     Definitions,
     Failure,
     MetadataValue,
     RetryPolicy,
     ScheduleDefinition,
+    SensorEvaluationContext,
     define_asset_job,
     asset,
+    sensor,
 )
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "ingestion"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import extract_olist  # noqa: E402
+from sensor_logic import VERSION_TAG, new_data_decision  # noqa: E402
 DBT_PROJECT_DIR = REPO_ROOT / "dbt" / "olist"
 
 # profiles.yml deliberately does NOT live inside dbt_project/ -- it is
@@ -85,9 +103,49 @@ def _run(context: AssetExecutionContext, args: list[str]) -> subprocess.Complete
 
 
 # --------------------------------------------------------------------------- #
+# 0. Extract
+# --------------------------------------------------------------------------- #
+@asset(
+    group_name="ingestion",
+    description=(
+        "Fetches the Olist export into data/raw/: downloaded with the Kaggle "
+        "API when KAGGLE_USERNAME and KAGGLE_KEY are set, otherwise the CSVs "
+        "already there are used as they are. A dated copy goes to "
+        "gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<date>/ so every processed "
+        "version can be traced to its exact files."
+    ),
+    compute_kind="kaggle",
+    # A download or upload can fail on a network blip, and both overwrite
+    # files with the same content when repeated, so retrying is safe.
+    retry_policy=RetryPolicy(max_retries=2, delay=30),
+)
+def olist_source_extract(context: AssetExecutionContext) -> None:
+    result = extract_olist.extract(upload=True)
+    requested = context.run.tags.get(VERSION_TAG)
+    if requested and requested != result.version:
+        # The source moved on between the sensor tick and this run. The run
+        # processes what it actually extracted; the next tick will see the
+        # newer version and skip, so say so plainly in the log.
+        context.log.warning(
+            "Sensor requested %s but extracted %s.", requested, result.version
+        )
+    context.log.info("Extracted %s from %s", result.version, result.source)
+    context.add_output_metadata(
+        {
+            "source_version": result.version,
+            "source": result.source,
+            "raw_dir": str(result.raw_dir.relative_to(REPO_ROOT)),
+            "dated_gcs_copy": result.gcs_uri or "skipped (GCS not configured)",
+            "files": MetadataValue.json(result.files),
+        }
+    )
+
+
+# --------------------------------------------------------------------------- #
 # 1. Source manifest
 # --------------------------------------------------------------------------- #
 @asset(
+    deps=[olist_source_extract],
     group_name="ingestion",
     description=(
         "Checksums, byte sizes and true CSV record counts for the nine Olist "
@@ -222,7 +280,9 @@ def olist_dbt_assets(context: AssetExecutionContext, dbt: DbtCliResource):
 # --------------------------------------------------------------------------- #
 full_pipeline_job = define_asset_job(
     name="olist_full_pipeline",
-    description="Manifest -> quality gate -> load -> dbt build. The whole pipeline.",
+    description=(
+        "Extract -> manifest -> quality gate -> load -> dbt build. The whole pipeline."
+    ),
     selection="*",
 )
 
@@ -234,10 +294,38 @@ daily_schedule = ScheduleDefinition(
     # data arrives overnight. That is stated plainly rather than implied.
     cron_schedule="0 2 * * *",
     execution_timezone="Asia/Singapore",
+    # Off by default: the sensor below is what starts runs now. The schedule
+    # stays defined (and can be switched on in the UI) so a fixed nightly
+    # rerun is one click away.
+    default_status=DefaultScheduleStatus.STOPPED,
 )
+
+# How often the sensor checks. Six hours by default: Kaggle versions of this
+# dataset change rarely, and each check in local mode hashes ~120 MB of CSVs.
+# Set OLIST_SENSOR_INTERVAL_SECONDS lower to watch it tick during a demo.
+SENSOR_INTERVAL_SECONDS = int(os.environ.get("OLIST_SENSOR_INTERVAL_SECONDS", 6 * 60 * 60))
+
+
+@sensor(
+    name="olist_new_data_sensor",
+    job=full_pipeline_job,
+    minimum_interval_seconds=SENSOR_INTERVAL_SECONDS,
+    default_status=DefaultSensorStatus.RUNNING,
+    description=(
+        "Starts olist_full_pipeline when the source version changes: the Kaggle "
+        "dataset version when a Kaggle key is set, otherwise a fingerprint of "
+        "the local CSVs' sha256 checksums. The version is the run_key and the "
+        "cursor, so one version is processed once."
+    ),
+)
+def olist_new_data_sensor(context: SensorEvaluationContext):
+    version = extract_olist.current_version()
+    context.log.info("source version %s, cursor %s", version, context.cursor)
+    return new_data_decision(context.cursor, version)
 
 defs = Definitions(
     assets=[
+        olist_source_extract,
         olist_source_manifest,
         raw_file_quality_gate,
         olist_raw_tables,
@@ -245,6 +333,7 @@ defs = Definitions(
     ],
     jobs=[full_pipeline_job],
     schedules=[daily_schedule],
+    sensors=[olist_new_data_sensor],
     resources={
         "dbt": DbtCliResource(
             project_dir=dbt_project,

@@ -35,6 +35,9 @@ dagster-dbt==0.29.20
 dagster-webserver==1.13.20
 
 # --- ingestion + tooling ---------------------------------------------------
+# Kaggle API for the extract step. Optional at runtime: without
+# KAGGLE_USERNAME/KAGGLE_KEY the pipeline uses the CSVs already in data/raw/.
+kaggle==2.2.5
 requests==2.32.5
 python-dotenv==1.1.1
 pytest==8.4.2
