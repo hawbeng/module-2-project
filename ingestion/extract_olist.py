@@ -193,7 +193,7 @@ def download_from_gcs(bucket, prefix: str, checksums: dict[str, str], target: Pa
     A partial or corrupted download never overwrites files in data/raw/.
     """
     target.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".gcs_dl_") as tmp:
+    with tempfile.TemporaryDirectory(dir=target, prefix=".gcs_dl_") as tmp:
         tmp_path = Path(tmp)
         for name in sorted(SOURCE_FILES):
             bucket.blob(f"{prefix}/{name}").download_to_filename(
@@ -227,11 +227,12 @@ def current_version() -> str:
 def download_from_kaggle(api, target: Path) -> None:
     """Download and unzip into a temp dir, then swap the nine files into place.
 
-    The temp dir sits next to the target so os.replace() is a same-filesystem
-    rename: a half-finished download never overwrites good CSVs.
+    The temp dir sits inside the target so os.replace() is a same-filesystem
+    rename: a half-finished download never overwrites good CSVs. (Inside, not
+    next to it: in the container only data/raw/ is writable by the pipeline.)
     """
     target.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".kaggle_dl_") as tmp:
+    with tempfile.TemporaryDirectory(dir=target, prefix=".kaggle_dl_") as tmp:
         api.dataset_download_files(KAGGLE_DATASET, path=tmp, unzip=True, quiet=True)
         tmp_path = Path(tmp)
         missing = [f for f in SOURCE_FILES if not (tmp_path / f).exists()]

@@ -130,6 +130,17 @@ def test_with_a_kaggle_key_the_dataset_is_downloaded(raw, monkeypatch):
     assert (raw / "olist_orders_dataset.csv").read_text().startswith("id\nfrom-kaggle-")
 
 
+def test_downloads_only_write_inside_the_raw_dir(raw, monkeypatch):
+    """In the container only data/raw/ is writable, not its parent."""
+    monkeypatch.setenv("KAGGLE_API_TOKEN", "KGAT_abc123")
+    monkeypatch.setattr(extract_olist, "_kaggle_api", lambda: FakeKaggle())
+    raw.parent.chmod(0o555)
+    try:
+        assert extract_olist.extract(upload=False).source == "kaggle"
+    finally:
+        raw.parent.chmod(0o755)
+
+
 def test_incomplete_kaggle_download_leaves_existing_files_alone(raw, monkeypatch):
     monkeypatch.setenv("KAGGLE_USERNAME", "alice")
     monkeypatch.setenv("KAGGLE_KEY", "abc")
@@ -140,7 +151,7 @@ def test_incomplete_kaggle_download_leaves_existing_files_alone(raw, monkeypatch
     with pytest.raises(RuntimeError, match="missing"):
         extract_olist.extract(upload=False)
     assert (raw / "olist_orders_dataset.csv").read_text() == before
-    assert not list(raw.parent.glob(".kaggle_dl_*"))  # temp dir cleaned up
+    assert not list(raw.glob(".kaggle_dl_*"))  # temp dir cleaned up
 
 
 # --------------------------------------------------------------------------- #
@@ -225,8 +236,7 @@ def test_gcs_file_with_a_wrong_checksum_is_rejected(raw, gcs):
     gcs.objects["olist/extract/2026-12-17/olist_orders_dataset.csv"] = b"tampered"
     with pytest.raises(RuntimeError, match="does not match"):
         extract_olist.extract(upload=False)
-    assert not list(raw.iterdir())  # nothing half-written into data/raw/
-    assert not list(raw.parent.glob(".gcs_dl_*"))
+    assert not list(raw.iterdir())  # nothing half-written, temp dir gone too
 
 
 def test_incomplete_dated_copy_is_skipped(raw, gcs):
