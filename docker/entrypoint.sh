@@ -24,13 +24,18 @@ if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ ! -f "$GOOGLE_APPLICATION_C
 fi
 
 csv_count=$(find /app/data/raw -maxdepth 1 -name '*.csv' | wc -l)
-if [ "$csv_count" -lt 9 ] && { [ -z "${KAGGLE_USERNAME:-}" ] || [ -z "${KAGGLE_KEY:-}" ]; }; then
+if [ -n "${KAGGLE_API_TOKEN:-}" ] || { [ -n "${KAGGLE_USERNAME:-}" ] && [ -n "${KAGGLE_KEY:-}" ]; }; then
+    kaggle_key=yes
+else
+    kaggle_key=no
+fi
+if [ "$csv_count" -lt 9 ] && [ "$kaggle_key" = no ]; then
     if [ -n "${GCP_PROJECT_ID:-}" ] && [ -n "${GCS_RAW_BUCKET:-}" ]; then
         echo "Found $csv_count of 9 Olist CSVs in ./data/raw and no Kaggle key:" \
              "the first run downloads them from gs://$GCS_RAW_BUCKET." >&2
     else
         echo "WARNING: found $csv_count of 9 Olist CSVs in ./data/raw, no Kaggle key and no GCS bucket." >&2
-        echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_USERNAME and KAGGLE_KEY in .env." >&2
+        echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_API_TOKEN in .env." >&2
     fi
 fi
 

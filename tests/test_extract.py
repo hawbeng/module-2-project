@@ -30,7 +30,8 @@ def raw(tmp_path, monkeypatch):
         (directory / name).write_text(f"id\n{name}\n")
     monkeypatch.setattr(extract_olist, "raw_dir", lambda: directory)
     monkeypatch.setattr(extract_olist, "_load_env", lambda: None)
-    for var in ("KAGGLE_USERNAME", "KAGGLE_KEY", "GCP_PROJECT_ID", "GCS_RAW_BUCKET"):
+    for var in ("KAGGLE_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY",
+                "GCP_PROJECT_ID", "GCS_RAW_BUCKET"):
         monkeypatch.delenv(var, raising=False)
     return directory
 
@@ -62,6 +63,20 @@ def test_kaggle_credentials_need_both_values(raw, monkeypatch, user, key, expect
     monkeypatch.setenv("KAGGLE_USERNAME", user)
     monkeypatch.setenv("KAGGLE_KEY", key)
     assert extract_olist.kaggle_credentials_present() is expected
+
+
+@pytest.mark.parametrize("token,expected", [("KGAT_abc123", True), ("", False), ("   ", False)])
+def test_kaggle_api_token_alone_is_enough(raw, monkeypatch, token, expected):
+    monkeypatch.setenv("KAGGLE_API_TOKEN", token)
+    assert extract_olist.kaggle_credentials_present() is expected
+
+
+def test_with_a_kaggle_api_token_the_dataset_is_downloaded(raw, monkeypatch):
+    monkeypatch.setenv("KAGGLE_API_TOKEN", "KGAT_abc123")
+    fake = FakeKaggle(version=2)
+    monkeypatch.setattr(extract_olist, "_kaggle_api", lambda: fake)
+    result = extract_olist.extract(upload=False)
+    assert (result.source, result.version, fake.downloads) == ("kaggle", "kaggle-v2", 1)
 
 
 # --------------------------------------------------------------------------- #

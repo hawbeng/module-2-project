@@ -7,8 +7,8 @@ Storage so every processed version can be traced back to its exact files.
 
 Three modes, tried in this order:
 
-    Kaggle   KAGGLE_USERNAME and KAGGLE_KEY are both set (in .env or the
-             environment). The dataset's current Kaggle version number is the
+    Kaggle   KAGGLE_API_TOKEN (the newer single token) is set, or the legacy
+             pair KAGGLE_USERNAME and KAGGLE_KEY (in .env or the environment). The dataset's current Kaggle version number is the
              source version ("kaggle-v2"), and the files are downloaded fresh.
     Local    No Kaggle key. The CSVs already in data/raw/ are used as they are,
              and the source version is a fingerprint of their sha256 checksums
@@ -87,8 +87,14 @@ def raw_dir() -> Path:
 
 
 def kaggle_credentials_present() -> bool:
-    """True only when BOTH Kaggle variables are set to something non-blank."""
+    """True when a Kaggle API token is set, or BOTH legacy variables are.
+
+    The kaggle library reads either from the environment itself: it tries
+    KAGGLE_API_TOKEN first, then KAGGLE_USERNAME + KAGGLE_KEY.
+    """
     _load_env()
+    if os.getenv("KAGGLE_API_TOKEN", "").strip():
+        return True
     return all(os.getenv(k, "").strip() for k in ("KAGGLE_USERNAME", "KAGGLE_KEY"))
 
 
@@ -120,7 +126,7 @@ def local_checksums(directory: Path) -> dict[str, str]:
     if missing:
         raise FileNotFoundError(
             f"Missing source file(s) in {directory}: {', '.join(sorted(missing))}. "
-            "Set KAGGLE_USERNAME and KAGGLE_KEY in .env to download them, set "
+            "Set KAGGLE_API_TOKEN in .env to download them, set "
             "GCP_PROJECT_ID and GCS_RAW_BUCKET to fetch the last copy from Cloud "
             "Storage, or copy the Kaggle export into data/raw/ (data/README.md)."
         )
@@ -304,7 +310,7 @@ def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractR
         return ExtractResult(version, "gcs", directory, checksums,
                              f"gs://{bucket.name}/{prefix}")
     else:
-        log.info("No KAGGLE_USERNAME/KAGGLE_KEY: using the CSVs already in %s", directory)
+        log.info("No Kaggle key: using the CSVs already in %s", directory)
         checksums = local_checksums(directory)
         version = local_fingerprint(checksums)
         source = "local"

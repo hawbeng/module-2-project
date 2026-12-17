@@ -136,8 +136,8 @@ read-only login.
   CSVs from the newest dated copy in Cloud Storage
   (`gs://<GCS_RAW_BUCKET>/olist/extract/<date>/`), using the same key, and
   checks each against its recorded sha256. CSVs already in `data/raw/` are used
-  as they are, and a Kaggle key in `.env` (`KAGGLE_USERNAME`, `KAGGLE_KEY`)
-  takes priority over both.
+  as they are, and a Kaggle key in `.env` (`KAGGLE_API_TOKEN`, or the legacy
+  `KAGGLE_USERNAME` + `KAGGLE_KEY`) takes priority over both.
 
 **Start it**
 

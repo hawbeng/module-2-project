@@ -17,8 +17,8 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
 
 - **Job:** `olist_full_pipeline` materialises every asset in order.
 - **Sensor:** `olist_new_data_sensor` (on by default) checks the source version
-  every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With `KAGGLE_USERNAME`
-  and `KAGGLE_KEY` set, the version is the Kaggle dataset version (`kaggle-v2`);
+  every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With a Kaggle key
+  (`KAGGLE_API_TOKEN`, or `KAGGLE_USERNAME` + `KAGGLE_KEY`) set, the version is the Kaggle dataset version (`kaggle-v2`);
   without them it is a fingerprint of the local CSVs' sha256 checksums
   (`local-1129b4e27ab2`), the same checksums the manifest records. When
   `data/raw/` is incomplete, the fingerprint is computed from the checksums in

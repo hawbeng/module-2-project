@@ -125,7 +125,7 @@ def _run(context: AssetExecutionContext, args: list[str]) -> subprocess.Complete
     group_name="ingestion",
     description=(
         "Fetches the Olist export into data/raw/: downloaded with the Kaggle "
-        "API when KAGGLE_USERNAME and KAGGLE_KEY are set, otherwise the CSVs "
+        "API when a Kaggle key (KAGGLE_API_TOKEN) is set, otherwise the CSVs "
         "already there are used as they are. A dated copy goes to "
         "gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<date>/ so every processed "
         "version can be traced to its exact files."
