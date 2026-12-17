@@ -4,7 +4,7 @@
 dagster-dbt turning every dbt test into an asset check.
 
 ```
-olist_source_extract      Kaggle API download (local CSVs when no key) + dated GCS copy
+olist_source_extract      Kaggle API download, else local CSVs, else the last GCS copy
         |
 olist_source_manifest     checksums and row counts of the local CSVs
         |
@@ -20,7 +20,10 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
   every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With `KAGGLE_USERNAME`
   and `KAGGLE_KEY` set, the version is the Kaggle dataset version (`kaggle-v2`);
   without them it is a fingerprint of the local CSVs' sha256 checksums
-  (`local-1129b4e27ab2`), the same checksums the manifest records. A version the
+  (`local-1129b4e27ab2`), the same checksums the manifest records. When
+  `data/raw/` is incomplete, the fingerprint is computed from the checksums in
+  the newest dated copy's `_extract.json` in Cloud Storage, without downloading
+  the files, so it matches what the extract then downloads. A version the
   cursor has not seen starts `olist_full_pipeline` with `run_key` set to the
   version; the same version is skipped with "no new data".
 - **Schedule:** `olist_daily_refresh` runs it at 02:00 Asia/Singapore. It is
@@ -29,9 +32,12 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
   schedule exists to prove the pipeline reruns cleanly and to catch drift, not
   because new data arrives overnight.
 - **Extract:** `olist_source_extract` downloads the dataset with the Kaggle API
-  when a key is set, otherwise uses the CSVs already in `data/raw/`. Either way
-  it copies them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/`
-  with an `_extract.json` naming the version.
+  when a key is set, otherwise uses the CSVs already in `data/raw/`, and copies
+  them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/` with an
+  `_extract.json` naming the version and each file's sha256. If `data/raw/` is
+  incomplete and there is no Kaggle key, it instead downloads the nine files
+  from the newest complete dated copy, rejects any whose sha256 does not match,
+  and makes no new copy.
 - **Failure:** if Gate 1 fails, the asset raises a Dagster `Failure` and the load
   and every dbt model are skipped.
 - **Retries:** `olist_raw_tables` retries twice, 30 seconds apart, because a

@@ -132,8 +132,12 @@ read-only login.
   teammates' logins are read-only. (The project owner may instead mount their
   own login through a git-ignored `docker-compose.override.yml` on their own
   machine; that does not work for anyone else.)
-- The nine Olist CSVs in `data/raw/`, unless `KAGGLE_USERNAME` and `KAGGLE_KEY`
-  are set in `.env` (then the pipeline downloads them).
+- Nothing else: with an empty `data/raw/`, the first run downloads the nine
+  CSVs from the newest dated copy in Cloud Storage
+  (`gs://<GCS_RAW_BUCKET>/olist/extract/<date>/`), using the same key, and
+  checks each against its recorded sha256. CSVs already in `data/raw/` are used
+  as they are, and a Kaggle key in `.env` (`KAGGLE_USERNAME`, `KAGGLE_KEY`)
+  takes priority over both.
 
 **Start it**
 
@@ -167,7 +171,8 @@ docker compose down
 | Problem | Fix |
 |---|---|
 | `WARNING: GOOGLE_APPLICATION_CREDENTIALS=... is not a file` | `secrets/gcp-sa.json` is missing. If Docker created a *folder* with that name, delete it and put the key file there. |
-| `WARNING: found 0 of 9 Olist CSVs` | Copy the CSVs into `data/raw/`, or set the Kaggle key in `.env`. |
+| `WARNING: found 0 of 9 Olist CSVs ... no GCS bucket` | Set `GCP_PROJECT_ID` and `GCS_RAW_BUCKET` in `.env` (the CSVs then come from Cloud Storage), copy the CSVs into `data/raw/`, or set the Kaggle key. |
+| `No complete dated copy ... under gs://...` | Nobody has run the pipeline with the CSVs yet. Run it once on a machine that has them. |
 | `/bin/sh^M: bad interpreter` | The repo was cloned with Windows line endings before `.gitattributes` was added. Re-clone. |
 | Build fails at `FROM python:3.11-slim-bookworm` with a timeout | Your network blocks Docker Hub. Build from AWS's mirror of the same official image: `PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.11-slim-bookworm docker compose up -d --build` (PowerShell: set `$env:PYTHON_IMAGE` first). |
 | Permission denied writing `docker-data` (Linux) | `sudo chown -R 1000:1000 docker-data data/raw` |

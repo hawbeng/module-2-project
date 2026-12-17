@@ -1,11 +1,11 @@
-"""Extract the Olist export: Kaggle API when a key is set, local CSVs otherwise.
+"""Extract the Olist export: Kaggle, local CSVs, or the last copy in Cloud Storage.
 
 This is the first step of the pipeline. It decides WHICH version of the source
 the run is processing, puts the nine CSVs where the rest of the pipeline reads
 them (LOCAL_RAW_DIR, default data/raw/), and keeps a dated copy in Cloud
 Storage so every processed version can be traced back to its exact files.
 
-Two modes:
+Three modes, tried in this order:
 
     Kaggle   KAGGLE_USERNAME and KAGGLE_KEY are both set (in .env or the
              environment). The dataset's current Kaggle version number is the
@@ -13,6 +13,14 @@ Two modes:
     Local    No Kaggle key. The CSVs already in data/raw/ are used as they are,
              and the source version is a fingerprint of their sha256 checksums
              ("local-1a2b3c4d5e6f") -- the same checksums the manifest records.
+    GCS      No Kaggle key and data/raw/ is missing files, but GCP_PROJECT_ID
+             and GCS_RAW_BUCKET are set. The nine CSVs are downloaded from the
+             newest dated copy (gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/),
+             checked against the sha256 checksums in its _extract.json, and
+             put in data/raw/. The version is the same "local-..." fingerprint
+             those files give, so a teammate who starts with an empty data/raw/
+             processes the same version as the machine that uploaded them, and
+             the next tick (now reading the local files) skips.
 
 The Dagster sensor calls current_version() to decide whether there is anything
 new to run; the extract asset calls extract() to fetch it.
@@ -59,7 +67,7 @@ log = logging.getLogger("extract_olist")
 @dataclasses.dataclass(frozen=True)
 class ExtractResult:
     version: str
-    source: str  # "kaggle" or "local"
+    source: str  # "kaggle", "local" or "gcs"
     raw_dir: Path
     files: dict[str, str]  # file name -> sha256
     gcs_uri: Optional[str]  # dated copy, or None when the upload was skipped
@@ -112,8 +120,9 @@ def local_checksums(directory: Path) -> dict[str, str]:
     if missing:
         raise FileNotFoundError(
             f"Missing source file(s) in {directory}: {', '.join(sorted(missing))}. "
-            "Set KAGGLE_USERNAME and KAGGLE_KEY in .env to download them, or "
-            "copy the Kaggle export into data/raw/ (data/README.md)."
+            "Set KAGGLE_USERNAME and KAGGLE_KEY in .env to download them, set "
+            "GCP_PROJECT_ID and GCS_RAW_BUCKET to fetch the last copy from Cloud "
+            "Storage, or copy the Kaggle export into data/raw/ (data/README.md)."
         )
     return {f: sha256_of(directory / f) for f in sorted(SOURCE_FILES)}
 
@@ -126,11 +135,84 @@ def local_fingerprint(checksums: dict[str, str]) -> str:
     return f"local-{digest.hexdigest()[:12]}"
 
 
+def local_files_present(directory: Path) -> bool:
+    return all((directory / f).exists() for f in SOURCE_FILES)
+
+
+def gcs_configured() -> bool:
+    _load_env()
+    return bool(os.getenv("GCP_PROJECT_ID") and os.getenv("GCS_RAW_BUCKET"))
+
+
+def _gcs_bucket():
+    from google.cloud import storage
+
+    _load_env()
+    return storage.Client(project=os.environ["GCP_PROJECT_ID"]).bucket(
+        os.environ["GCS_RAW_BUCKET"]
+    )
+
+
+def _extract_prefix() -> str:
+    _load_env()
+    return os.getenv("GCS_EXTRACT_PREFIX", "olist/extract").strip("/")
+
+
+def latest_gcs_extract(bucket) -> tuple[str, dict[str, str]]:
+    """The newest dated copy that has all nine files: (folder prefix, checksums).
+
+    Reads only the small _extract.json records, never the CSVs, so the sensor
+    can call it on every tick.
+    """
+    root = _extract_prefix()
+    records = sorted(
+        (b.name for b in bucket.list_blobs(prefix=f"{root}/")
+         if b.name.endswith("/_extract.json")),
+        reverse=True,  # folders are ISO dates, so newest first
+    )
+    for name in records:
+        files = json.loads(bucket.blob(name).download_as_text()).get("files", {})
+        if set(SOURCE_FILES) <= set(files):
+            return name.rsplit("/", 1)[0], {f: files[f] for f in sorted(SOURCE_FILES)}
+    raise FileNotFoundError(
+        f"No complete dated copy (an _extract.json listing all nine files) under "
+        f"gs://{bucket.name}/{root}/. Run the pipeline once on a machine that has "
+        "the CSVs, or copy the Kaggle export into data/raw/."
+    )
+
+
+def download_from_gcs(bucket, prefix: str, checksums: dict[str, str], target: Path) -> None:
+    """Download into a temp dir, verify every sha256, then swap the files into place.
+
+    A partial or corrupted download never overwrites files in data/raw/.
+    """
+    target.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".gcs_dl_") as tmp:
+        tmp_path = Path(tmp)
+        for name in sorted(SOURCE_FILES):
+            bucket.blob(f"{prefix}/{name}").download_to_filename(
+                str(tmp_path / name), timeout=_UPLOAD_TIMEOUT, retry=_UPLOAD_RETRY
+            )
+            actual = sha256_of(tmp_path / name)
+            if actual != checksums[name]:
+                raise RuntimeError(
+                    f"gs://{bucket.name}/{prefix}/{name} does not match its recorded "
+                    f"sha256 ({actual[:12]} != {checksums[name][:12]}); not using it."
+                )
+            log.info("downloaded %-45s from gs://%s/%s", name, bucket.name, prefix)
+        for name in SOURCE_FILES:
+            os.replace(tmp_path / name, target / name)
+
+
 def current_version() -> str:
     """The version the next run would process. Used by the sensor."""
     if kaggle_credentials_present():
         return kaggle_version()
-    return local_fingerprint(local_checksums(raw_dir()))
+    directory = raw_dir()
+    if not local_files_present(directory) and gcs_configured():
+        _, checksums = latest_gcs_extract(_gcs_bucket())
+        return local_fingerprint(checksums)
+    return local_fingerprint(local_checksums(directory))
 
 
 # --------------------------------------------------------------------------- #
@@ -210,6 +292,17 @@ def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractR
         download_from_kaggle(api, directory)
         checksums = local_checksums(directory)
         source = "kaggle"
+    elif not local_files_present(directory) and gcs_configured():
+        bucket = _gcs_bucket()
+        prefix, recorded = latest_gcs_extract(bucket)
+        log.info("No Kaggle key and data/raw/ is incomplete: downloading the CSVs "
+                 "from gs://%s/%s", bucket.name, prefix)
+        download_from_gcs(bucket, prefix, recorded, directory)
+        checksums = local_checksums(directory)
+        version = local_fingerprint(checksums)
+        # The files came from a dated copy already, so do not make another.
+        return ExtractResult(version, "gcs", directory, checksums,
+                             f"gs://{bucket.name}/{prefix}")
     else:
         log.info("No KAGGLE_USERNAME/KAGGLE_KEY: using the CSVs already in %s", directory)
         checksums = local_checksums(directory)

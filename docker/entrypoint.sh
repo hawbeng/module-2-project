@@ -25,8 +25,13 @@ fi
 
 csv_count=$(find /app/data/raw -maxdepth 1 -name '*.csv' | wc -l)
 if [ "$csv_count" -lt 9 ] && { [ -z "${KAGGLE_USERNAME:-}" ] || [ -z "${KAGGLE_KEY:-}" ]; }; then
-    echo "WARNING: found $csv_count of 9 Olist CSVs in ./data/raw and no Kaggle key." >&2
-    echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_USERNAME and KAGGLE_KEY in .env." >&2
+    if [ -n "${GCP_PROJECT_ID:-}" ] && [ -n "${GCS_RAW_BUCKET:-}" ]; then
+        echo "Found $csv_count of 9 Olist CSVs in ./data/raw and no Kaggle key:" \
+             "the first run downloads them from gs://$GCS_RAW_BUCKET." >&2
+    else
+        echo "WARNING: found $csv_count of 9 Olist CSVs in ./data/raw, no Kaggle key and no GCS bucket." >&2
+        echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_USERNAME and KAGGLE_KEY in .env." >&2
+    fi
 fi
 
 # setpriv changes the user but not HOME; tools that write to ~ (Dagster's

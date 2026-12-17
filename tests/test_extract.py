@@ -1,8 +1,8 @@
 """Unit tests for the extract step and the new-data sensor's decision.
 
-No Kaggle account, GCS bucket or dbt profile is needed: Kaggle is replaced by
-a fake API object, the GCS copy is switched off, and the sensor's decision is
-tested as the plain function the sensor calls.
+No Kaggle account, GCS bucket or dbt profile is needed: Kaggle and Cloud
+Storage are replaced by fake objects, and the sensor's decision is tested as
+the plain function the sensor calls.
 """
 
 import json
@@ -126,6 +126,104 @@ def test_incomplete_kaggle_download_leaves_existing_files_alone(raw, monkeypatch
         extract_olist.extract(upload=False)
     assert (raw / "olist_orders_dataset.csv").read_text() == before
     assert not list(raw.parent.glob(".kaggle_dl_*"))  # temp dir cleaned up
+
+
+# --------------------------------------------------------------------------- #
+# Cloud Storage fallback
+# --------------------------------------------------------------------------- #
+class FakeBlob:
+    def __init__(self, bucket, name):
+        self.bucket, self.name = bucket, name
+
+    def download_as_text(self):
+        return self.bucket.objects[self.name].decode()
+
+    def download_to_filename(self, filename, timeout=None, retry=None):
+        self.bucket.downloads += 1
+        Path(filename).write_bytes(self.bucket.objects[self.name])
+
+
+class FakeBucket:
+    name = "test-bucket"
+
+    def __init__(self):
+        self.objects = {}
+        self.downloads = 0
+
+    def add_copy(self, date, contents):
+        """A dated copy as upload_dated_copy() writes it."""
+        import hashlib
+
+        prefix = f"olist/extract/{date}"
+        checksums = {}
+        for name, text in contents.items():
+            self.objects[f"{prefix}/{name}"] = text.encode()
+            checksums[name] = hashlib.sha256(text.encode()).hexdigest()
+        self.objects[f"{prefix}/_extract.json"] = json.dumps({"files": checksums}).encode()
+
+    def list_blobs(self, prefix):
+        return [FakeBlob(self, n) for n in self.objects if n.startswith(prefix)]
+
+    def blob(self, name):
+        return FakeBlob(self, name)
+
+
+@pytest.fixture
+def gcs(raw, monkeypatch):
+    """GCS configured, data/raw/ empty, a fake bucket with two dated copies."""
+    for f in raw.iterdir():
+        f.unlink()
+    monkeypatch.setenv("GCP_PROJECT_ID", "proj")
+    monkeypatch.setenv("GCS_RAW_BUCKET", FakeBucket.name)
+    monkeypatch.delenv("GCS_EXTRACT_PREFIX", raising=False)
+    bucket = FakeBucket()
+    bucket.add_copy("2026-12-01", {n: f"id\nold-{n}\n" for n in SOURCE_FILES})
+    bucket.add_copy("2026-12-17", {n: f"id\nnew-{n}\n" for n in SOURCE_FILES})
+    monkeypatch.setattr(extract_olist, "_gcs_bucket", lambda: bucket)
+    return bucket
+
+
+def test_empty_raw_dir_is_filled_from_the_newest_gcs_copy(raw, gcs):
+    result = extract_olist.extract(upload=True)
+    assert result.source == "gcs"
+    assert result.gcs_uri == "gs://test-bucket/olist/extract/2026-12-17"
+    assert (raw / "olist_orders_dataset.csv").read_text() == "id\nnew-olist_orders_dataset.csv\n"
+    assert gcs.downloads == len(SOURCE_FILES)
+
+
+def test_gcs_version_matches_the_local_version_after_download(raw, gcs):
+    before = extract_olist.current_version()  # from _extract.json only
+    assert gcs.downloads == 0
+    result = extract_olist.extract(upload=False)
+    assert result.version == before
+    assert extract_olist.current_version() == before  # next tick: local files, same version
+
+
+def test_local_csvs_win_over_gcs(raw, gcs):
+    for name in SOURCE_FILES:
+        (raw / name).write_text(f"id\nlocal-{name}\n")
+    result = extract_olist.extract(upload=False)
+    assert (result.source, gcs.downloads) == ("local", 0)
+
+
+def test_gcs_file_with_a_wrong_checksum_is_rejected(raw, gcs):
+    gcs.objects["olist/extract/2026-12-17/olist_orders_dataset.csv"] = b"tampered"
+    with pytest.raises(RuntimeError, match="does not match"):
+        extract_olist.extract(upload=False)
+    assert not list(raw.iterdir())  # nothing half-written into data/raw/
+    assert not list(raw.parent.glob(".gcs_dl_*"))
+
+
+def test_incomplete_dated_copy_is_skipped(raw, gcs):
+    gcs.objects["olist/extract/2026-12-18/_extract.json"] = json.dumps(
+        {"files": {"olist_orders_dataset.csv": "abc"}}).encode()
+    assert extract_olist.extract(upload=False).gcs_uri.endswith("2026-12-17")
+
+
+def test_no_dated_copy_is_a_clear_error(raw, gcs):
+    gcs.objects.clear()
+    with pytest.raises(FileNotFoundError, match="No complete dated copy"):
+        extract_olist.current_version()
 
 
 # --------------------------------------------------------------------------- #
