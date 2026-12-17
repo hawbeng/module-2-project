@@ -4,7 +4,7 @@
 dagster-dbt turning every dbt test into an asset check.
 
 ```
-olist_source_extract      Kaggle API download, else local CSVs, else the last GCS copy
+olist_source_extract      Kaggle API download, else the last GCS copy (SOURCE_MODE=local: CSVs, dev only)
         |
 olist_source_manifest     checksums and row counts of the local CSVs
         |
@@ -19,11 +19,12 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
 - **Sensor:** `olist_new_data_sensor` (on by default) checks the source version
   every `OLIST_SENSOR_INTERVAL_SECONDS` (default 6 hours). With a Kaggle key
   (`KAGGLE_API_TOKEN`, or `KAGGLE_USERNAME` + `KAGGLE_KEY`) set, the version is the Kaggle dataset version (`kaggle-v2`);
-  without them it is a fingerprint of the local CSVs' sha256 checksums
-  (`local-1129b4e27ab2`), the same checksums the manifest records. When
-  `data/raw/` is incomplete, the fingerprint is computed from the checksums in
-  the newest dated copy's `_extract.json` in Cloud Storage, without downloading
-  the files, so it matches what the extract then downloads. A version the
+  without them it is a fingerprint of the sha256 checksums in the newest
+  versioned copy's `_extract.json` in Cloud Storage (`local-1129b4e27ab2`),
+  read without downloading the files, so it matches what the extract then
+  downloads. With neither a key nor a bucket the sensor errors; only
+  `SOURCE_MODE=local` (offline development) fingerprints the CSVs in
+  `data/raw/` instead. A version the
   cursor has not seen starts `olist_full_pipeline` with `run_key` set to the
   version; the same version is skipped with "no new data".
 - **Schedule:** `olist_daily_refresh` runs it at 02:00 Asia/Singapore. It is
@@ -32,14 +33,15 @@ dbt assets                stg_* -> int_* -> dim_* / fct_* / agg_*  (QUALITY GATE
   schedule exists to prove the pipeline reruns cleanly and to catch drift, not
   because new data arrives overnight.
 - **Extract:** `olist_source_extract` downloads the dataset with the Kaggle API
-  when a key is set, otherwise uses the CSVs already in `data/raw/`, and copies
-  them to `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/<version>/`
+  when a key is set and copies it to
+  `gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/<YYYY-MM-DD>/<version>/`
   with an `_extract.json` naming the version and each file's sha256. A file
-  already there is skipped only if its sha256 matches. This dated copy is the
-  only copy in Cloud Storage; `data/raw/_extract.json` records where it is. If `data/raw/` is
-  incomplete and there is no Kaggle key, it instead downloads the nine files
-  from the newest complete dated copy, rejects any whose sha256 does not match,
-  and makes no new copy.
+  already there is skipped only if its sha256 matches. This versioned copy is
+  the only copy in Cloud Storage; `data/raw/_extract.json` records where it is.
+  With no Kaggle key it falls back, with a logged warning, to the newest
+  complete versioned copy: it downloads the nine files (unless `data/raw/`
+  already matches), rejects any whose sha256 does not match, and makes no new
+  copy. CSVs in `data/raw/` are used on their own only with `SOURCE_MODE=local`.
 - **Load:** `olist_raw_tables` loads BigQuery straight from that dated copy, so
   `_source_uri` in every raw table points at the exact versioned files. It
   first checks that the copy's sha256s match the manifest, so BigQuery never

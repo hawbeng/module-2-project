@@ -29,13 +29,14 @@ if [ -n "${KAGGLE_API_TOKEN:-}" ] || { [ -n "${KAGGLE_USERNAME:-}" ] && [ -n "${
 else
     kaggle_key=no
 fi
-if [ "$csv_count" -lt 9 ] && [ "$kaggle_key" = no ]; then
+if [ "${SOURCE_MODE:-auto}" = local ]; then
+    echo "SOURCE_MODE=local: using the $csv_count CSVs in ./data/raw (offline development, not production)." >&2
+elif [ "$kaggle_key" = no ]; then
     if [ -n "${GCP_PROJECT_ID:-}" ] && [ -n "${GCS_RAW_BUCKET:-}" ]; then
-        echo "Found $csv_count of 9 Olist CSVs in ./data/raw and no Kaggle key:" \
-             "the first run downloads them from gs://$GCS_RAW_BUCKET." >&2
+        echo "WARNING: no Kaggle key: runs fall back to the last versioned copy in gs://$GCS_RAW_BUCKET." >&2
     else
-        echo "WARNING: found $csv_count of 9 Olist CSVs in ./data/raw, no Kaggle key and no GCS bucket." >&2
-        echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_API_TOKEN in .env." >&2
+        echo "WARNING: no Kaggle key and no GCS bucket, so runs will stop at the extract step." >&2
+        echo "         Set KAGGLE_API_TOKEN (or GCP_PROJECT_ID and GCS_RAW_BUCKET) in .env." >&2
     fi
 fi
 

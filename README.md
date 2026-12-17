@@ -132,12 +132,14 @@ read-only login.
   teammates' logins are read-only. (The project owner may instead mount their
   own login through a git-ignored `docker-compose.override.yml` on their own
   machine; that does not work for anyone else.)
-- Nothing else: with an empty `data/raw/`, the first run downloads the nine
-  CSVs from the newest dated copy in Cloud Storage
+- Nothing else: with no Kaggle key in `.env`, the first run downloads the nine
+  CSVs from the newest versioned copy in Cloud Storage
   (`gs://<GCS_RAW_BUCKET>/olist/extract/<date>/<version>/`), using the same key, and
-  checks each against its recorded sha256. CSVs already in `data/raw/` are used
-  as they are, and a Kaggle key in `.env` (`KAGGLE_API_TOKEN`, or the legacy
-  `KAGGLE_USERNAME` + `KAGGLE_KEY`) takes priority over both.
+  checks each against its recorded sha256; the log carries a warning that it
+  used the fallback. A Kaggle key in `.env` (`KAGGLE_API_TOKEN`, or the legacy
+  `KAGGLE_USERNAME` + `KAGGLE_KEY`) takes priority and is the normal source.
+  CSVs lying in `data/raw/` are never used on their own: for offline work set
+  `SOURCE_MODE=local` in `.env` on purpose.
 
 **Start it**
 

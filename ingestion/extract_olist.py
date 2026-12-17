@@ -1,29 +1,36 @@
-"""Extract the Olist export: Kaggle, local CSVs, or the last copy in Cloud Storage.
+"""Extract the Olist export: Kaggle, or the last versioned copy in Cloud Storage.
 
 This is the first step of the pipeline. It decides WHICH version of the source
 the run is processing, puts the nine CSVs where the rest of the pipeline reads
-them (LOCAL_RAW_DIR, default data/raw/), and keeps a dated copy in Cloud
+them (LOCAL_RAW_DIR, default data/raw/), and keeps a versioned copy in Cloud
 Storage so every processed version can be traced back to its exact files.
 That dated copy (gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/<version>/) is the
 only copy: BigQuery loads from it directly, and data/raw/_extract.json records
 where it is.
 
-Three modes, tried in this order:
+Source modes (SOURCE_MODE in .env; unset means "auto"):
 
-    Kaggle   KAGGLE_API_TOKEN (the newer single token) is set, or the legacy
-             pair KAGGLE_USERNAME and KAGGLE_KEY (in .env or the environment). The dataset's current Kaggle version number is the
-             source version ("kaggle-v2"), and the files are downloaded fresh.
-    Local    No Kaggle key. The CSVs already in data/raw/ are used as they are,
-             and the source version is a fingerprint of their sha256 checksums
-             ("local-1a2b3c4d5e6f") -- the same checksums the manifest records.
-    GCS      No Kaggle key and data/raw/ is missing files, but GCP_PROJECT_ID
-             and GCS_RAW_BUCKET are set. The nine CSVs are downloaded from the
-             newest dated copy (gs://<bucket>/<GCS_EXTRACT_PREFIX>/<date>/<version>/),
-             checked against the sha256 checksums in its _extract.json, and
-             put in data/raw/. The version is the same "local-..." fingerprint
-             those files give, so a teammate who starts with an empty data/raw/
-             processes the same version as the machine that uploaded them, and
-             the next tick (now reading the local files) skips.
+    auto     The default, and the production path.
+             1. Kaggle: KAGGLE_API_TOKEN (the newer single token) or the legacy
+                pair KAGGLE_USERNAME and KAGGLE_KEY is set. The dataset's
+                current Kaggle version number is the source version
+                ("kaggle-v2"), the files are downloaded fresh and a versioned
+                copy is made in Cloud Storage.
+             2. Fallback, with a warning in the log: no Kaggle key, but
+                GCP_PROJECT_ID and GCS_RAW_BUCKET are set. The nine CSVs come
+                from the newest versioned copy, are checked against the
+                sha256 checksums in its _extract.json, and are put in
+                data/raw/ (skipped when they are already there). The version
+                is the same "local-..." fingerprint those files give, so a
+                teammate with an empty data/raw/ processes the same version
+                as the machine that uploaded them, and the next tick skips.
+             3. Neither: an error that says what to set. The pipeline never
+                quietly processes whatever CSVs happen to be on disk.
+    local    SOURCE_MODE=local, set on purpose: use the CSVs already in
+             data/raw/ as they are, ignoring Kaggle and the bucket's copies.
+             For offline development and CI fixtures, not for production. The
+             version is a fingerprint of their sha256 checksums
+             ("local-1a2b3c4d5e6f"), the same checksums the manifest records.
 
 The Dagster sensor calls current_version() to decide whether there is anything
 new to run; the extract asset calls extract() to fetch it.
@@ -89,6 +96,15 @@ def raw_dir() -> Path:
     return REPO_ROOT / os.getenv("LOCAL_RAW_DIR", "data/raw")
 
 
+def source_mode() -> str:
+    """"auto" (Kaggle, else the last GCS copy) or "local" (SOURCE_MODE=local)."""
+    _load_env()
+    mode = os.getenv("SOURCE_MODE", "").strip().lower() or "auto"
+    if mode not in ("auto", "local"):
+        raise ValueError(f"SOURCE_MODE={mode!r} is not valid: use 'auto' (the default) or 'local'.")
+    return mode
+
+
 def kaggle_credentials_present() -> bool:
     """True when a Kaggle API token is set, or BOTH legacy variables are.
 
@@ -104,7 +120,7 @@ def kaggle_credentials_present() -> bool:
 def _kaggle_api():
     # Imported lazily: `import kaggle` authenticates at import time and prints
     # a page of login help when no credentials exist, which is noise in the
-    # local-CSV mode that never needs it.
+    # SOURCE_MODE=local, which never needs it.
     from kaggle.api.kaggle_api_extended import KaggleApi
 
     api = KaggleApi()
@@ -129,9 +145,8 @@ def local_checksums(directory: Path) -> dict[str, str]:
     if missing:
         raise FileNotFoundError(
             f"Missing source file(s) in {directory}: {', '.join(sorted(missing))}. "
-            "Set KAGGLE_API_TOKEN in .env to download them, set "
-            "GCP_PROJECT_ID and GCS_RAW_BUCKET to fetch the last copy from Cloud "
-            "Storage, or copy the Kaggle export into data/raw/ (data/README.md)."
+            "SOURCE_MODE=local needs all nine CSVs in data/raw/ (data/README.md); "
+            "otherwise unset SOURCE_MODE and set KAGGLE_API_TOKEN in .env."
         )
     return {f: sha256_of(directory / f) for f in sorted(SOURCE_FILES)}
 
@@ -218,15 +233,26 @@ def download_from_gcs(bucket, prefix: str, checksums: dict[str, str], target: Pa
             os.replace(tmp_path / name, target / name)
 
 
+def no_source_error() -> RuntimeError:
+    return RuntimeError(
+        "No source for the Olist CSVs. Set KAGGLE_API_TOKEN (or KAGGLE_USERNAME and "
+        "KAGGLE_KEY) in .env to download them, or GCP_PROJECT_ID and GCS_RAW_BUCKET to "
+        "use the last versioned copy in Cloud Storage. For offline development only, "
+        "put the CSVs in data/raw/ and set SOURCE_MODE=local."
+    )
+
+
 def current_version() -> str:
     """The version the next run would process. Used by the sensor."""
+    if source_mode() == "local":
+        return local_fingerprint(local_checksums(raw_dir()))
     if kaggle_credentials_present():
         return kaggle_version()
-    directory = raw_dir()
-    if not local_files_present(directory) and gcs_configured():
+    if gcs_configured():
+        log.warning("No Kaggle key: using the last versioned copy in Cloud Storage")
         _, checksums = latest_gcs_extract(_gcs_bucket())
         return local_fingerprint(checksums)
-    return local_fingerprint(local_checksums(directory))
+    raise no_source_error()
 
 
 # --------------------------------------------------------------------------- #
@@ -332,31 +358,35 @@ def read_local_record(directory: Path) -> Optional[dict]:
 
 def extract(upload: bool = True, run_date: Optional[dt.date] = None) -> ExtractResult:
     directory = raw_dir()
-    if kaggle_credentials_present():
+    mode = source_mode()
+    if mode == "auto" and not kaggle_credentials_present():
+        if not gcs_configured():
+            raise no_source_error()
+        bucket = _gcs_bucket()
+        prefix, recorded = latest_gcs_extract(bucket)
+        gcs_uri = f"gs://{bucket.name}/{prefix}"
+        log.warning("No Kaggle key: using the last versioned copy, %s", gcs_uri)
+        if not (local_files_present(directory) and local_checksums(directory) == recorded):
+            download_from_gcs(bucket, prefix, recorded, directory)
+        checksums = local_checksums(directory)
+        version = local_fingerprint(checksums)
+        # The files came from a versioned copy already, so do not make another:
+        # the load step loads from that one.
+        write_local_record(directory, version, checksums, gcs_uri)
+        return ExtractResult(version, "gcs", directory, checksums, gcs_uri)
+
+    if mode == "local":
+        log.info("SOURCE_MODE=local: using the CSVs already in %s", directory)
+        checksums = local_checksums(directory)
+        version = local_fingerprint(checksums)
+        source = "local"
+    else:
         api = _kaggle_api()
         version = kaggle_version(api)
         log.info("Kaggle key found: downloading %s (%s)", KAGGLE_DATASET, version)
         download_from_kaggle(api, directory)
         checksums = local_checksums(directory)
         source = "kaggle"
-    elif not local_files_present(directory) and gcs_configured():
-        bucket = _gcs_bucket()
-        prefix, recorded = latest_gcs_extract(bucket)
-        log.info("No Kaggle key and data/raw/ is incomplete: downloading the CSVs "
-                 "from gs://%s/%s", bucket.name, prefix)
-        download_from_gcs(bucket, prefix, recorded, directory)
-        checksums = local_checksums(directory)
-        version = local_fingerprint(checksums)
-        # The files came from a dated copy already, so do not make another:
-        # the load step loads from that one.
-        gcs_uri = f"gs://{bucket.name}/{prefix}"
-        write_local_record(directory, version, checksums, gcs_uri)
-        return ExtractResult(version, "gcs", directory, checksums, gcs_uri)
-    else:
-        log.info("No Kaggle key: using the CSVs already in %s", directory)
-        checksums = local_checksums(directory)
-        version = local_fingerprint(checksums)
-        source = "local"
 
     gcs_uri = None
     if upload:

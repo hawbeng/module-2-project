@@ -9,8 +9,8 @@ everything regardless of failure is scheduling, not orchestration.
 
 The asset graph:
 
-    olist_source_extract         Kaggle API download (or the local CSVs when no
-            |                    Kaggle key is set) + a dated copy in GCS
+    olist_source_extract         Kaggle API download (or the last GCS copy when no
+            |                    Kaggle key is set) + a versioned copy in GCS
     olist_source_manifest        checksums and row counts of the local CSVs
             |
     raw_file_quality_gate        GREAT EXPECTATIONS -- blocks everything below
@@ -125,9 +125,9 @@ def _run(context: AssetExecutionContext, args: list[str]) -> subprocess.Complete
     group_name="ingestion",
     description=(
         "Fetches the Olist export into data/raw/: downloaded with the Kaggle "
-        "API when a Kaggle key (KAGGLE_API_TOKEN) is set, otherwise the CSVs "
-        "already there are used as they are, or else the newest copy in Cloud "
-        "Storage. The files go to gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/"
+        "API when a Kaggle key (KAGGLE_API_TOKEN) is set, otherwise the newest "
+        "copy in Cloud Storage (with a warning); the CSVs in data/raw/ are used "
+        "only with SOURCE_MODE=local. The files go to gs://<GCS_RAW_BUCKET>/<GCS_EXTRACT_PREFIX>/"
         "<date>/<version>/, the one copy BigQuery loads from, so every "
         "processed version can be traced to its exact files."
     ),

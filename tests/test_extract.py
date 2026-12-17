@@ -31,9 +31,16 @@ def raw(tmp_path, monkeypatch):
     monkeypatch.setattr(extract_olist, "raw_dir", lambda: directory)
     monkeypatch.setattr(extract_olist, "_load_env", lambda: None)
     for var in ("KAGGLE_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY",
-                "GCP_PROJECT_ID", "GCS_RAW_BUCKET"):
+                "GCP_PROJECT_ID", "GCS_RAW_BUCKET", "SOURCE_MODE"):
         monkeypatch.delenv(var, raising=False)
     return directory
+
+
+@pytest.fixture
+def local(raw, monkeypatch):
+    """SOURCE_MODE=local: the explicit opt-in to the CSVs already in data/raw/."""
+    monkeypatch.setenv("SOURCE_MODE", "local")
+    return raw
 
 
 class FakeKaggle:
@@ -80,9 +87,23 @@ def test_with_a_kaggle_api_token_the_dataset_is_downloaded(raw, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# local fallback
+# local mode (explicit opt-in only)
 # --------------------------------------------------------------------------- #
-def test_without_a_kaggle_key_the_local_csvs_are_used(raw, monkeypatch):
+def test_without_a_source_the_pipeline_refuses_to_use_whatever_csvs_are_on_disk(raw):
+    """CSVs sit in data/raw/, but there is no Kaggle key, no bucket and no opt-in."""
+    with pytest.raises(RuntimeError, match="SOURCE_MODE=local"):
+        extract_olist.current_version()
+    with pytest.raises(RuntimeError, match="No source"):
+        extract_olist.extract(upload=False)
+
+
+def test_an_unknown_source_mode_is_an_error(raw, monkeypatch):
+    monkeypatch.setenv("SOURCE_MODE", "csv")
+    with pytest.raises(ValueError, match="SOURCE_MODE"):
+        extract_olist.current_version()
+
+
+def test_local_mode_uses_the_csvs_and_never_calls_kaggle(local, monkeypatch):
     monkeypatch.setattr(extract_olist, "_kaggle_api", lambda: pytest.fail("Kaggle was called"))
     result = extract_olist.extract(upload=False)
     assert result.source == "local"
@@ -91,10 +112,10 @@ def test_without_a_kaggle_key_the_local_csvs_are_used(raw, monkeypatch):
     assert result.gcs_uri is None
 
 
-def test_local_version_is_stable_and_changes_with_any_file(raw):
+def test_local_version_is_stable_and_changes_with_any_file(local):
     first = extract_olist.current_version()
     assert extract_olist.current_version() == first
-    (raw / "olist_sellers_dataset.csv").write_text("id\nchanged\n")
+    (local / "olist_sellers_dataset.csv").write_text("id\nchanged\n")
     assert extract_olist.current_version() != first
 
 
@@ -104,13 +125,13 @@ def test_local_fingerprint_ignores_dict_order():
     assert extract_olist.local_fingerprint(a) == extract_olist.local_fingerprint(b)
 
 
-def test_missing_local_file_is_a_clear_error(raw):
-    (raw / "olist_orders_dataset.csv").unlink()
+def test_missing_local_file_is_a_clear_error(local):
+    (local / "olist_orders_dataset.csv").unlink()
     with pytest.raises(FileNotFoundError, match="olist_orders_dataset.csv"):
         extract_olist.current_version()
 
 
-def test_gcs_copy_is_skipped_when_gcs_is_not_configured(raw):
+def test_gcs_copy_is_skipped_when_gcs_is_not_configured(local):
     result = extract_olist.extract(upload=True)
     assert result.gcs_uri is None
 
@@ -250,11 +271,34 @@ def test_gcs_version_matches_the_local_version_after_download(raw, gcs):
     assert extract_olist.current_version() == before  # next tick: local files, same version
 
 
-def test_local_csvs_win_over_gcs(raw, gcs):
+def test_local_mode_ignores_the_gcs_copy(raw, gcs, monkeypatch):
+    monkeypatch.setenv("SOURCE_MODE", "local")
     for name in SOURCE_FILES:
         (raw / name).write_text(f"id\nlocal-{name}\n")
     result = extract_olist.extract(upload=False)
     assert (result.source, gcs.downloads) == ("local", 0)
+
+
+def test_stray_local_csvs_do_not_override_the_gcs_copy(raw, gcs):
+    """No opt-in: the files on disk are replaced by the last versioned copy."""
+    for name in SOURCE_FILES:
+        (raw / name).write_text(f"id\nstray-{name}\n")
+    result = extract_olist.extract(upload=False)
+    assert result.source == "gcs"
+    assert (raw / "olist_orders_dataset.csv").read_text() == "id\nnew-olist_orders_dataset.csv\n"
+
+
+def test_files_that_already_match_the_gcs_copy_are_not_downloaded_again(raw, gcs):
+    extract_olist.extract(upload=False)
+    gcs.downloads = 0
+    assert extract_olist.extract(upload=False).source == "gcs"
+    assert gcs.downloads == 0
+
+
+def test_the_gcs_fallback_is_logged_as_a_warning(raw, gcs, caplog):
+    with caplog.at_level("WARNING", logger="extract_olist"):
+        extract_olist.extract(upload=False)
+    assert "No Kaggle key" in caplog.text
 
 
 def test_gcs_file_with_a_wrong_checksum_is_rejected(raw, gcs):
@@ -326,7 +370,8 @@ def test_same_size_but_different_content_is_uploaded_again(raw):
     assert bucket.objects[f"olist/extract/2026-12-18/v/{name}"] == b"id\nbbbb\n"
 
 
-def test_extract_records_the_copy_in_data_raw(raw, monkeypatch):
+def test_extract_records_the_copy_in_data_raw(local, monkeypatch):
+    raw = local
     bucket = FakeBucket()
     monkeypatch.setattr(extract_olist, "gcs_configured", lambda: True)
     monkeypatch.setattr(extract_olist, "_gcs_bucket", lambda: bucket)
