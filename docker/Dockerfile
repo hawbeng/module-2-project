@@ -17,7 +17,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DAGSTER_HOME=/dagster_home \
     DBT_PROFILES_DIR=/app/docker \
-    LOCAL_RAW_DIR=data/raw
+    LOCAL_RAW_DIR=data/raw \
+    OLIST_SKIP_DBT_PREPARE=1
 
 # git: dbt deps can fetch git packages. curl: healthcheck.
 # util-linux (setpriv) is already in the base image and is used to drop root.

@@ -86,7 +86,23 @@ dbt_project = DbtProject(
     profiles_dir=DBT_PROFILES_DIR,
     target=os.environ.get("DBT_TARGET", "dev"),
 )
-dbt_project.prepare_if_dev()
+
+# Under `dagster dev`, prepare_if_dev() runs `dbt deps` AND `dbt parse` in
+# EVERY process that imports this file: the code server and each run step.
+# `dbt deps` re-downloads the packages every time, which on a slow network
+# makes the code server miss its 180 s start-up limit, and when several step
+# processes reinstall dbt_packages/ at once inside a synced folder (iCloud)
+# the sync client leaves conflict copies ("foo 2.sql") that break dbt.
+# The container image installs the packages at build time and parses once at
+# start-up, so it sets OLIST_SKIP_DBT_PREPARE=1 to skip this step.
+if os.environ.get("OLIST_SKIP_DBT_PREPARE", "").lower() in ("1", "true", "yes"):
+    if not dbt_project.manifest_path.exists():
+        raise FileNotFoundError(
+            f"OLIST_SKIP_DBT_PREPARE is set but {dbt_project.manifest_path} does not "
+            "exist. Run `dbt deps` and `dbt parse` in dbt/olist first, or unset it."
+        )
+else:
+    dbt_project.prepare_if_dev()
 
 
 def _run(context: AssetExecutionContext, args: list[str]) -> subprocess.CompletedProcess:

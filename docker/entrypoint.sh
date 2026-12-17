@@ -29,4 +29,15 @@ if [ "$csv_count" -lt 9 ] && { [ -z "${KAGGLE_USERNAME:-}" ] || [ -z "${KAGGLE_K
     echo "         Copy the Kaggle export into ./data/raw, or set KAGGLE_USERNAME and KAGGLE_KEY in .env." >&2
 fi
 
+# Parse the dbt project once, with the real settings, so the manifest Dagster
+# loads names the real GCP project. Packages are already in the image, so
+# this needs no network. (OLIST_SKIP_DBT_PREPARE stops every Dagster process
+# from re-running dbt deps + parse; see orchestration/definitions.py.)
+echo "Parsing the dbt project..."
+if ! (cd /app/dbt/olist && setpriv --reuid="$PIPELINE_UID" --regid="$PIPELINE_GID" --init-groups \
+        dbt parse --quiet --target "${DBT_TARGET:-dev}"); then
+    echo "ERROR: dbt parse failed. Check GCP_PROJECT_ID and DBT_DEV_DATASET in .env." >&2
+    exit 1
+fi
+
 exec setpriv --reuid="$PIPELINE_UID" --regid="$PIPELINE_GID" --init-groups "$@"
