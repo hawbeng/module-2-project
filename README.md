@@ -8,23 +8,27 @@ NTU PaCE SCTP Advanced Professional Certificate in Data Science & AI — Module 
 ## Architecture
 
 ```
-Olist CSVs ──► Meltano (tap-csv → target-bigquery) ──► BigQuery olist_raw
-          ──► dbt staging (olist_staging) ──► dbt marts (olist_marts, star schema)
-          ──► dbt tests / Great Expectations ──► pandas + SQLAlchemy notebooks
-Dagster orchestrates and schedules the pipeline; GitHub Actions runs dbt build on pull requests.
+Kaggle API ──► versioned copy in GCS (olist/extract/<date>/<version>/)
+          ──► Quality Gate 1: Great Expectations on the CSVs, before anything is loaded
+          ──► Python loader (ingestion/load_olist.py) ──► BigQuery olist_raw
+          ──► dbt staging ──► dbt marts (star schema)
+          ──► Quality Gate 2: dbt tests (dbt build) ──► notebooks and Streamlit dashboard
+Dagster runs the pipeline; a sensor starts a run when Kaggle has a new version.
+GitHub Actions runs the Python tests and an offline dbt parse on pull requests and main,
+and builds and starts the Docker image on amd64 and arm64 when the Docker files change.
 ```
 
 ## Repository layout
 
 | Folder | Contents |
 |---|---|
-| `ingestion/` | Meltano project that loads the raw CSVs into BigQuery |
+| `ingestion/` | Kaggle extract and the Python loader that loads the CSVs into BigQuery |
 | `dbt/olist/` | dbt project: staging models, star schema marts, tests |
-| `orchestration/` | Dagster definitions and schedules |
+| `orchestration/` | Dagster definitions, sensor and schedule |
 | `notebooks/` | Analysis notebooks (pandas + SQLAlchemy) |
-| `docs/` | Architecture diagrams, report, slide deck |
+| `docs/` | Architecture diagrams and the container plan |
 | `data/` | Raw Olist CSVs (gitignored — see `data/README.md`) |
-| `.github/workflows/` | CI (dbt build on pull requests) |
+| `.github/workflows/` | CI (Python tests and dbt parse) and the Docker image build |
 
 ## Setup
 
@@ -86,7 +90,7 @@ OLIST_SNAPSHOT_DATE=2018-10-17
 | Unit tests (no Google access needed) | `make unit` | `pytest tests -q` |
 | Dashboard | `make dashboard` | `streamlit run dashboard/app.py` |
 
-Expect `26 passed`. The dashboard opens at **http://localhost:8501**; the sidebar should show
+Expect `70 passed`. The dashboard opens at **http://localhost:8501**; the sidebar should show
 `sctp-dsai-514702 · marts layer · snapshot 2018-10-17`. Press **Ctrl+C** to stop it.
 
 ### 6. Run the full pipeline (write access only)
@@ -158,7 +162,7 @@ The first build takes several minutes. Then open http://localhost:3000.
 - **Tick 1:** "1 run requested". The `olist_full_pipeline` run takes about 10
   minutes and ends green (dbt: 194 pass, 5 warn).
 - **Tick 2 onwards:** "0 runs requested", with the reason *no new data (source
-  version local-... already processed)*.
+  version kaggle-v2 already processed)*.
 
 Dagster's history and the sensor's memory live in `docker-data/dagster_home/`,
 so they survive `docker compose down` and restarts. Delete that folder to make
