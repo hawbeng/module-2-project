@@ -12,6 +12,9 @@ data/*
 !data/README.md
 archive/
 data/raw/*
+Courses/*
+BigData_test.ipynb
+containerisation-plan.md
 
 # --- Python ---
 __pycache__/

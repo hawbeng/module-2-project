@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 2 project proposal</title>
+<meta name="claude:search" content="Final project proposal for a data engineering course project on the Olist Brazilian e-commerce dataset: customer value, retention and instalment payments. A long-form document on a deep navy page with hand-drawn diagrams of the ELT pipeline, the two quality gates and the star schema, plus tables of business questions, tool choices, risks and a decision log. Also known as a project brief, design doc or technical proposal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ffffff;--panel:#f3f5fc;--line:#d7dcef;--ink:#0b1433;--soft:#4a5478;--blue:#3b4fd8;--teal:#137a80;--yel:#a87400;--red:#c7361d}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(34px,5.4vw,52px);font-weight:800;max-width:18ch}
+h2{font-size:clamp(26px,3.2vw,36px);font-weight:800;max-width:30ch}
+h3{font-size:19px;font-weight:600;margin-top:1.4em}
+p,li{max-width:70ch}
+p{margin:0 0 1em}
+a{color:var(--teal)}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:#eef1ff;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.meta{color:var(--soft);margin-bottom:1.2em}
+.lede{font-size:19px;max-width:62ch}
+.hero{background:#fff}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:2px;margin:28px 0;background:var(--line);border-radius:10px;overflow:hidden}
+.figs div{background:var(--panel);padding:16px 18px}
+.figs b{display:block;font:800 clamp(28px,3.4vw,40px)/1 "Red Hat Display",sans-serif;color:var(--blue);margin-bottom:6px}
+.figs span{color:var(--soft);font-size:14px}
+figure{margin:24px 0 8px}
+.dia{overflow-x:auto;background:#fbfcff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.dia svg{display:block;width:100%;height:auto;min-width:720px}
+figcaption{color:var(--soft);font-size:14.5px;margin-top:10px;max-width:90ch}
+nav.scroll{position:sticky;top:0;z-index:5;display:flex;gap:6px;padding:10px max(5vw,16px);background:#ffffffee;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--panel);min-height:36px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--blue);color:#fff;outline:none}
+@media(max-width:900px){nav.scroll{position:static}}
+section{border-top:1px solid var(--line)}
+.tw{overflow-x:auto;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-family:"Red Hat Display",sans-serif;font-weight:600;color:var(--soft);font-size:14px}
+.ok{color:var(--teal);font-weight:600}.part{color:var(--yel);font-weight:600}.no{color:var(--red);font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px 48px}
+.bars{display:grid;gap:22px;margin:20px 0}
+.bar h4{font:600 16px/1.3 "Red Hat Display",sans-serif;margin:0 0 8px}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:10px;align-items:center;font-size:14.5px;margin:4px 0}
+.row i{display:block;height:22px;border-radius:4px;background:var(--blue);position:relative}
+.row i.hi{background:#f0b400}
+.row em{font-style:normal;color:var(--soft)}
+.bar small{color:var(--soft);display:block;margin-top:6px;font-size:14px}
+.note{border-left:3px solid #f0b400;padding:4px 0 4px 14px;color:var(--soft);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px}
+ol.log,ul.plain{padding-left:1.2em}
+ul.todo li{margin:6px 0}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}.row{grid-template-columns:minmax(0,8em) minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+<h1>Olist customer value and instalments</h1>
+<p class="meta">Module 2 project proposal, v1.0 · 18 December 2026 · NTU PaCE SCTP DSAI, Big Data Engineering Essentials · Group 2</p>
+<p class="lede">About 97% of Olist's customers buy once and never return. We built a tested, re-runnable ELT pipeline on Google Cloud that turns the public Olist data into a star schema, and used it to find who the valuable customers are, why so few come back, and whether instalment payments help.</p>
+<div class="figs">
+<div><b>98,207</b><span>orders analysed, Sep 2016 to Oct 2018</span></div>
+<div><b>R$ 13.49M</b><span>item revenue, freight excluded</span></div>
+<div><b>3.04%</b><span>of 94,990 customers ever buy twice</span></div>
+<div><b>0 errors</b><span>177 dbt tests: 172 pass, 5 warn</span></div>
+</div>
+
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1000 400" role="img" aria-label="Pipeline: a Dagster sensor starts a Kaggle extract, which saves a dated copy in Cloud Storage; a manifest and Gate 1 check the files; the Python loader loads BigQuery from the stored copy; dbt builds staging, intermediate and mart models; Gate 2 must pass before notebooks and the dashboard read the marts." font-family="Red Hat Text, sans-serif" font-size="13">
+<defs>
+<marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4a5478"/></marker>
+<marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c7361d"/></marker>
+</defs>
+<g fill="#0b1433">
+<text x="20" y="22" fill="#4a5478" font-size="12">Ingest: runs in one container (Docker or Podman) under Dagster</text>
+<text x="20" y="268" fill="#4a5478" font-size="12">Transform and serve</text>
+</g>
+<!-- row 1 -->
+<g stroke="#3b4fd8" stroke-width="1.5" fill="#eef1ff">
+<rect x="20" y="44" width="135" height="70" rx="8"/>
+<rect x="190" y="44" width="135" height="70" rx="8"/>
+<rect x="360" y="44" width="130" height="70" rx="8"/>
+<rect x="660" y="44" width="135" height="70" rx="8"/>
+</g>
+<rect x="830" y="44" width="150" height="70" rx="8" fill="#e3f6f7" stroke="#1f9aa0" stroke-width="1.5"/>
+<rect x="190" y="166" width="300" height="60" rx="8" fill="#e3f6f7" stroke="#1f9aa0" stroke-width="1.5"/>
+<path d="M560 40L622 79L560 118L498 79Z" fill="#fff6d1" stroke="#a87400" stroke-width="2"/>
+<g fill="#0b1433" text-anchor="middle">
+<text x="87" y="73" font-weight="600">Dagster sensor</text><text x="87" y="93" fill="#4a5478" font-size="12">new Kaggle version?</text>
+<text x="257" y="73" font-weight="600">Extract</text><text x="257" y="93" fill="#4a5478" font-size="12">Kaggle API, 9 CSVs</text>
+<text x="425" y="73" font-weight="600">Manifest</text><text x="425" y="93" fill="#4a5478" font-size="12">sha256, row counts</text>
+<text x="560" y="76" font-weight="600" fill="#a87400">Gate 1</text><text x="560" y="93" fill="#a87400" font-size="12">5 checks</text>
+<text x="727" y="73" font-weight="600">Python loader</text><text x="727" y="93" fill="#4a5478" font-size="12">typed schemas</text>
+<text x="905" y="73" font-weight="600">BigQuery</text><text x="905" y="93" fill="#4a5478" font-size="12">olist_raw</text>
+<text x="340" y="191" font-weight="600">Cloud Storage: one dated, versioned copy</text>
+<text x="340" y="211" fill="#4a5478" font-size="12">olist/extract/&lt;date&gt;/&lt;version&gt;/</text>
+</g>
+<g stroke="#4a5478" stroke-width="1.5" fill="none" marker-end="url(#a1)">
+<line x1="155" y1="79" x2="188" y2="79"/>
+<line x1="325" y1="79" x2="358" y2="79"/>
+<line x1="490" y1="79" x2="496" y2="79"/>
+<line x1="622" y1="79" x2="658" y2="79"/>
+<line x1="795" y1="79" x2="828" y2="79"/>
+<line x1="257" y1="114" x2="257" y2="164"/>
+<polyline points="490,196 727,196 727,116"/>
+</g>
+<line x1="560" y1="118" x2="560" y2="146" stroke="#c7361d" stroke-width="1.5" marker-end="url(#a2)"/>
+<g font-size="12" fill="#4a5478">
+<text x="640" y="72">pass</text>
+<text x="264" y="146">uploads</text>
+<text x="600" y="190">loads from this copy</text>
+<text x="568" y="158" fill="#c7361d">fail: run stops, nothing loads</text>
+</g>
+<!-- connector -->
+<polyline points="905,114 905,248 87,248 87,282" fill="none" stroke="#4a5478" stroke-width="1.5" marker-end="url(#a1)"/>
+<text x="500" y="242" fill="#4a5478" font-size="12" text-anchor="middle">dbt build reads olist_raw</text>
+<!-- row 2 -->
+<g stroke="#3b4fd8" stroke-width="1.5" fill="#eef1ff">
+<rect x="20" y="284" width="135" height="70" rx="8"/>
+<rect x="190" y="284" width="135" height="70" rx="8"/>
+</g>
+<rect x="360" y="284" width="150" height="70" rx="8" fill="#e3f6f7" stroke="#1f9aa0" stroke-width="1.5"/>
+<path d="M600 280L662 319L600 358L538 319Z" fill="#fff6d1" stroke="#a87400" stroke-width="2"/>
+<g stroke="#3b4fd8" stroke-width="1.5" fill="#eef1ff">
+<rect x="720" y="276" width="260" height="38" rx="8"/>
+<rect x="720" y="324" width="260" height="38" rx="8"/>
+</g>
+<g fill="#0b1433" text-anchor="middle">
+<text x="87" y="313" font-weight="600">Staging</text><text x="87" y="333" fill="#4a5478" font-size="12">7 views</text>
+<text x="257" y="313" font-weight="600">Intermediate</text><text x="257" y="333" fill="#4a5478" font-size="12">4 views</text>
+<text x="435" y="313" font-weight="600">Marts</text><text x="435" y="333" fill="#4a5478" font-size="12">11 tables, star schema</text>
+<text x="600" y="316" font-weight="600" fill="#a87400">Gate 2</text><text x="600" y="333" fill="#a87400" font-size="12">177 tests</text>
+<text x="850" y="300">Notebooks: pandas + SQLAlchemy</text>
+<text x="850" y="348">Streamlit dashboard</text>
+</g>
+<g stroke="#4a5478" stroke-width="1.5" fill="none" marker-end="url(#a1)">
+<line x1="155" y1="319" x2="188" y2="319"/>
+<line x1="325" y1="319" x2="358" y2="319"/>
+<line x1="510" y1="319" x2="536" y2="319"/>
+<polyline points="662,319 690,319 690,295 718,295"/>
+<polyline points="690,319 690,343 718,343"/>
+</g>
+<line x1="600" y1="358" x2="600" y2="380" stroke="#c7361d" stroke-width="1.5" marker-end="url(#a2)"/>
+<text x="610" y="392" fill="#c7361d" font-size="12">error: downstream skipped, run fails</text>
+<text x="666" y="311" fill="#4a5478" font-size="12">pass/warn</text>
+</svg>
+</div>
+<figcaption>Figure 1. The pipeline as built on main at tag v1.0-presentation. Teal boxes live in Google Cloud. The extract saves one dated copy in Cloud Storage; BigQuery is loaded from that same copy only after Gate 1 passes, so a bad file never reaches the warehouse, and a Gate 2 error stops the analysts from reading a broken model.</figcaption>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#summary">Summary</a><a href="#questions">Questions</a><a href="#scope">Data and scope</a><a href="#architecture">Architecture</a><a href="#schema">Star schema</a><a href="#quality">Quality</a><a href="#findings">Findings</a><a href="#orchestration">Orchestration</a><a href="#alignment">Alignment</a><a href="#delivery">Roles and timeline</a><a href="#risks">Risks</a><a href="#log">Decision log</a>
+</nav>
+
+<main>
+<section id="summary" class="band"><div class="wrap two">
+<div>
+<h2>1. One trusted warehouse answers two business themes</h2>
+<p>Olist is a Brazilian marketplace that connects small sellers to customers. Its data shows that about 97% of customers buy only once. Acquiring a customer and never seeing them again is expensive, so we ask who the valuable customers are, why so few come back, and whether instalment payment options help. These are theme B (customer value and retention) and theme D (payments and instalments) from the brief.</p>
+<p>The Olist dataset is pulled from the Kaggle API, saved as a dated, versioned copy in Cloud Storage, checked by a Great Expectations-style gate and loaded into BigQuery by a Python loader. dbt models it into a star schema and tests it. Dagster orchestrates the steps and starts a run when Kaggle publishes a new dataset version; a failed quality gate stops everything downstream. The whole pipeline runs in a container, and analysts read the marts in Python through SQLAlchemy.</p>
+</div>
+<div>
+<h3>What the business can act on</h3>
+<ul>
+<li>Value comes from one large first order, not loyal regulars: the top 10% of customers hold 41% of revenue on 1.11 orders each.</li>
+<li>Late delivery damages reviews but is not why customers leave, so it is the wrong retention lever.</li>
+<li>Instalments go with dearer items and with slightly higher return rates. That is association, so we recommend a randomised checkout test, not a rollout.</li>
+</ul>
+<p class="note">This version is written against main at tag v1.0-presentation (PR #14) and deck v2.7. Changes from v0.5 are listed in the version history at the end.</p>
+</div>
+</div></section>
+
+<section id="questions" class="band"><div class="wrap">
+<h2>2. Six questions, all answered from the marts or a documented join</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>#</th><th>Question</th><th>Theme</th><th>Where it is answered</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>Q1</td><td>What are monthly revenue and order trends, and is there seasonality?</td><td>Baseline</td><td>agg_monthly_sales, notebook 03 §1, deck appendix</td><td class="ok">Done</td></tr>
+<tr><td>Q2</td><td>How do customers split into RFM segments, and how much revenue does each bring in?</td><td>B</td><td>agg_customer_rfm, notebook 02 §1</td><td class="ok">Done</td></tr>
+<tr><td>Q3</td><td>What share of customers buy more than once, and how long is the gap between orders?</td><td>B</td><td>agg_customer_cohort, notebook 02 §2</td><td class="ok">Done</td></tr>
+<tr><td>Q4</td><td>Does average order value rise with instalment count, and does it vary by payment type?</td><td>D</td><td>agg_installment_basket, notebook 02 §3</td><td class="ok">Done</td></tr>
+<tr><td>Q5</td><td>Are customers whose first order used instalments more likely to come back, or worth more?</td><td>B + D</td><td>agg_customer_clv, notebook 02 §4</td><td class="ok">Done</td></tr>
+<tr><td>Q6</td><td>Which product categories sell best?</td><td>Baseline</td><td>Notebook 03 §2 and the deck appendix, from a direct join of the raw products and category-translation tables</td><td class="ok">Done from raw tables; dim_product is planned</td></tr>
+</tbody></table></div>
+<p>Q5 links the two themes. The schema supports it by carrying each customer's first-order payment type and instalment count onto the customer-level CLV table. The lineage from raw tables to each question is in <code>docs/diagrams/03_questions_lineage</code>.</p>
+</div></section>
+
+<section id="scope" class="band"><div class="wrap two">
+<div>
+<h2>3. Two years of Olist orders, measured against a fixed date</h2>
+<p>Primary dataset: Brazilian E-Commerce Public Dataset by Olist (Kaggle, CC BY-NC-SA 4.0). About 99k orders from September 2016 to October 2018, in 9 related CSV files. All 9 are extracted, checksummed, validated and loaded. The analysis uses orders, order items, payments, reviews, customers and sellers; geolocation is deduplicated in staging; products and the category translation are loaded but not yet modelled in dbt.</p>
+<p>Recency and CLV are measured against a fixed snapshot date, 17 October 2018 (the dbt var <code>olist_snapshot_date</code>), not today. That keeps results reproducible and stops every customer looking eight years dormant. The analysis window is 1 September 2016 to 31 October 2018, and canceled and unavailable orders are excluded from revenue.</p>
+</div>
+<div>
+<h3>In scope</h3>
+<p>Themes B and D, plus the brief's baseline metrics: monthly sales, top products and segmentation. Delivery lateness and review score are modelled only as far as they help explain churn.</p>
+<h3>Out of scope</h3>
+<p>Predictive CLV (too little repeat behaviour to fit), external enrichment (holidays, FX, IBGE data) and real-time ingestion.</p>
+</div>
+</div></section>
+
+<section id="architecture" class="band"><div class="wrap">
+<h2>4. Each tool was picked for a check it makes possible</h2>
+<p>Figure 1 at the top of this page is the current architecture. The same flow, step by step:</p>
+<ol>
+<li>The Dagster sensor <code>olist_new_data_sensor</code> checks Kaggle for a new dataset version, every 6 hours by default.</li>
+<li>The extract downloads the 9 CSVs through the Kaggle API and uploads one dated, versioned copy to Cloud Storage. <code>SOURCE_MODE=gcs</code> replays a saved copy instead; <code>SOURCE_MODE=local</code> uses local CSVs for offline work. With no Kaggle key the default mode stops with a clear error.</li>
+<li>A manifest records each file's sha256, size and row count.</li>
+<li>Gate 1 checks the files. If it fails, nothing loads.</li>
+<li>The Python loader loads BigQuery <code>olist_raw</code> from the stored copy (checked against the manifest's checksums) with explicit schemas and <code>WRITE_TRUNCATE</code>, then reconciles row counts.</li>
+<li>dbt builds staging and intermediate views, then mart tables in a star schema. Gate 2 is <code>dbt build</code>: models and tests in dependency order.</li>
+<li>Notebooks read the marts with pandas through SQLAlchemy; a Streamlit dashboard reads the same marts.</li>
+</ol>
+<p>The same steps run from make targets, from Dagster, or inside one container with docker-compose.</p>
+<div class="tw"><table class="stack">
+<thead><tr><th>Layer</th><th>Tool chosen</th><th>Why</th><th>Alternative considered</th></tr></thead>
+<tbody>
+<tr><td>Extract</td><td>Kaggle API (<code>ingestion/extract_olist.py</code>)</td><td>Pulls the published dataset and its version number, so a new version can start a run; no manual download</td><td>Manual CSV download</td></tr>
+<tr><td>Landing</td><td>Cloud Storage, one dated, versioned copy per extract</td><td>Cheap, durable raw copy; BigQuery loads from it; any past version can be replayed</td><td>Load straight from local disk</td></tr>
+<tr><td>Ingestion</td><td>Python loader (<code>ingestion/load_olist.py</code>)</td><td>Typed schemas, manifest checksums, row-count reconciliation, idempotent reruns</td><td>Meltano tap-csv to target-bigquery (every column lands as STRING, no built-in reconciliation)</td></tr>
+<tr><td>Warehouse</td><td>BigQuery</td><td>Serverless and columnar, with partitioning and clustering; matches lessons 2.5 to 2.7</td><td>DuckDB</td></tr>
+<tr><td>Transformation</td><td>dbt-core 1.11 + dbt-bigquery</td><td>SQL models with lineage, docs and tests in one place</td><td>Python transforms in notebooks</td></tr>
+<tr><td>Quality</td><td>Great Expectations-style gate on raw files + dbt tests, dbt_utils, dbt-expectations</td><td>Gate 1 catches a bad file before load; dbt tests check logic after modelling</td><td>dbt tests alone</td></tr>
+<tr><td>Orchestration</td><td>Dagster + dagster-dbt, sensor-driven</td><td>Models data as assets; runs only on a new dataset version; a failed gate blocks downstream assets; safe retries on extract and load only</td><td>Cron or a GitHub Actions schedule</td></tr>
+<tr><td>Packaging</td><td>Docker or Podman</td><td>One container with the Dagster UI and daemon, so the sensor ticks; the same image builds for amd64 and arm64</td><td>Each teammate's own conda env</td></tr>
+<tr><td>CI</td><td>GitHub Actions</td><td>On every pull request and push to main: pytest and an offline dbt parse; the image is built and started on amd64 and arm64</td><td>Checks run by hand</td></tr>
+<tr><td>Analysis</td><td>pandas + SQLAlchemy, one shared <code>warehouse.py</code></td><td>Brief requirement; one connection definition, so notebooks and dashboard read the same data</td><td>A BigQuery client per notebook</td></tr>
+<tr><td>Presentation</td><td>Streamlit dashboard</td><td>Lets executives explore segments and instalments live</td><td>Static charts only</td></tr>
+</tbody></table></div>
+<p>Environment: Python 3.11 conda env or the container, pinned <code>requirements.txt</code>, and make targets for every step (<code>make all</code> runs gate, ingest, build and unit tests). BigQuery project <code>sctp-dsai-514702</code>: raw data in <code>olist_raw</code>; the team's shared models in <code>dbt_bd_staging</code> and <code>dbt_bd_marts</code>.</p>
+</div></section>
+
+<section id="schema" class="band"><div class="wrap">
+<h2>5. The star schema keys customers on the person, not the order</h2>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1000 450" role="img" aria-label="Star schema: three fact tables, fct_order_items, fct_orders and fct_payments, join to dim_customer, dim_seller and dim_date; fct_payments joins to fct_orders on order_key; dim_product is planned and not built." font-family="Red Hat Text, sans-serif" font-size="13">
+<g stroke="#9aa5cc" stroke-width="1.5">
+<line x1="370" y1="70" x2="270" y2="95"/>
+<line x1="370" y1="110" x2="270" y2="305"/>
+<line x1="630" y1="70" x2="730" y2="95"/>
+<line x1="370" y1="215" x2="270" y2="115"/>
+<line x1="370" y1="245" x2="270" y2="320"/>
+<line x1="630" y1="230" x2="730" y2="115"/>
+<line x1="630" y1="375" x2="730" y2="130"/>
+<line x1="500" y1="330" x2="500" y2="277"/>
+<line x1="500" y1="185" x2="500" y2="132"/>
+</g>
+<line x1="630" y1="110" x2="730" y2="300" stroke="#c7361d" stroke-width="1.5" stroke-dasharray="6 5"/>
+<g fill="#eef1ff" stroke="#a87400" stroke-width="2">
+<rect x="370" y="40" width="260" height="90" rx="8"/>
+<rect x="370" y="187" width="260" height="90" rx="8"/>
+<rect x="370" y="332" width="260" height="90" rx="8"/>
+</g>
+<g fill="#e3f6f7" stroke="#1f9aa0" stroke-width="1.5">
+<rect x="40" y="60" width="230" height="80" rx="8"/>
+<rect x="40" y="280" width="230" height="80" rx="8"/>
+<rect x="730" y="60" width="230" height="80" rx="8"/>
+</g>
+<rect x="730" y="280" width="230" height="80" rx="8" fill="#fde8e4" stroke="#c7361d" stroke-width="1.5" stroke-dasharray="6 5"/>
+<g fill="#0b1433" text-anchor="middle">
+<text x="500" y="68" font-weight="600" fill="#a87400">fct_order_items</text>
+<text x="500" y="90" fill="#4a5478" font-size="12">one row per order item · 112,650</text>
+<text x="500" y="110" fill="#4a5478" font-size="12">partitioned by month</text>
+<text x="500" y="215" font-weight="600" fill="#a87400">fct_orders</text>
+<text x="500" y="237" fill="#4a5478" font-size="12">one row per order · 99,441</text>
+<text x="500" y="257" fill="#4a5478" font-size="12">revenue, payments, delivery, review</text>
+<text x="500" y="360" font-weight="600" fill="#a87400">fct_payments</text>
+<text x="500" y="382" fill="#4a5478" font-size="12">one row per payment record · 103,886</text>
+<text x="500" y="402" fill="#4a5478" font-size="12">type and instalments, no fan-out</text>
+<text x="155" y="92" font-weight="600">dim_customer</text>
+<text x="155" y="114" fill="#4a5478" font-size="12">per person (customer_unique_id)</text>
+<text x="155" y="312" font-weight="600">dim_seller</text>
+<text x="155" y="334" fill="#4a5478" font-size="12">per seller · state, region</text>
+<text x="845" y="92" font-weight="600">dim_date</text>
+<text x="845" y="114" fill="#4a5478" font-size="12">per day, 2016 to 2018</text>
+<text x="845" y="312" font-weight="600" fill="#c7361d">dim_product</text>
+<text x="845" y="334" fill="#c7361d" font-size="12">planned, not built</text>
+</g>
+<g fill="#4a5478" font-size="12">
+<text x="508" y="160">order_key</text>
+<text x="508" y="308">order_key</text>
+</g>
+</svg>
+</div>
+<figcaption>Figure 2. Marts in <code>dbt_bd_marts</code>, with row counts read from BigQuery on 18 Dec 2026. Lines are foreign keys. Five aggregate marts sit on top of these tables. dim_product (dashed) is a planned future dimension; until then Q6 uses a direct join of the raw product and category-translation tables.</figcaption>
+</figure>
+<div class="chips"><span>agg_monthly_sales · per month · Q1</span><span>agg_customer_rfm · per person · Q2</span><span>agg_customer_cohort · cohort × month · Q3</span><span>agg_installment_basket · payment type × instalments · Q4</span><span>agg_customer_clv · per person · Q5</span></div>
+<p>dbt builds 22 models: 7 staging, 4 intermediate and 11 marts (3 facts, 3 dimensions, 5 aggregates). fct_orders is an accumulating snapshot of each order's milestones; dim_customer is SCD type 1.</p>
+<div class="two">
+<div>
+<h3>Customer keyed on customer_unique_id</h3>
+<p>Olist issues a new customer_id for every order, so keying on it would make every customer a one-time buyer and break RFM.</p>
+<h3>Payments in their own fact</h3>
+<p>One order can have several payment rows, such as a voucher plus a card. Joining them to item lines would multiply revenue. The instalment mart is built from fct_orders, where payments are already collapsed to one row per order.</p>
+</div>
+<div>
+<h3>Lateness lives on fct_orders, not on items</h3>
+<p>Lateness belongs to a shipment; averaging it across item lines would over-weight multi-item orders.</p>
+<h3>Partitioning and clustering cut scan cost</h3>
+<p>fct_order_items is partitioned by month and clustered on product, seller and customer, the common filter keys.</p>
+</div>
+</div>
+</div></section>
+
+<section id="quality" class="band"><div class="wrap">
+<h2>6. Gate 1 protects the warehouse; Gate 2 protects the marts</h2>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1000 300" role="img" aria-label="Two quality gates. Gate 1 runs five checks on the raw files: pass loads BigQuery, fail stops the run with nothing loaded. Gate 2 is dbt build with 177 tests: pass or warn updates the marts, an error skips downstream models and fails the run." font-family="Red Hat Text, sans-serif" font-size="13">
+<defs><marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4a5478"/></marker></defs>
+<line x1="500" y1="20" x2="500" y2="280" stroke="#d7dcef"/>
+<g fill="#eef1ff" stroke="#3b4fd8" stroke-width="1.5"><rect x="20" y="40" width="150" height="60" rx="8"/><rect x="520" y="40" width="150" height="60" rx="8"/></g>
+<g fill="#fff6d1" stroke="#a87400" stroke-width="2"><path d="M300 20L380 70L300 120L220 70Z"/><path d="M800 20L880 70L800 120L720 70Z"/></g>
+<g stroke-width="1.5"><rect x="230" y="170" width="240" height="70" rx="8" fill="#e3f6f7" stroke="#1f9aa0"/><rect x="20" y="170" width="190" height="70" rx="8" fill="#fde8e4" stroke="#c7361d"/>
+<rect x="730" y="170" width="250" height="70" rx="8" fill="#e3f6f7" stroke="#1f9aa0"/><rect x="520" y="170" width="190" height="70" rx="8" fill="#fde8e4" stroke="#c7361d"/></g>
+<g stroke="#4a5478" stroke-width="1.5" fill="none" marker-end="url(#b1)">
+<line x1="170" y1="70" x2="218" y2="70"/><line x1="670" y1="70" x2="718" y2="70"/>
+<polyline points="340,95 350,95 350,168"/><polyline points="260,95 115,95 115,168"/>
+<polyline points="840,95 855,95 855,168"/><polyline points="760,95 615,95 615,168"/>
+</g>
+<g fill="#0b1433" text-anchor="middle">
+<text x="95" y="66" font-weight="600">9 raw CSV files</text><text x="95" y="86" fill="#4a5478" font-size="12">before load</text>
+<text x="300" y="66" font-weight="600" fill="#a87400">Gate 1</text><text x="300" y="84" fill="#a87400" font-size="12">5 file checks</text>
+<text x="350" y="198" font-weight="600">Load BigQuery olist_raw</text><text x="350" y="220" fill="#4a5478" font-size="12">then reconcile row counts</text>
+<text x="115" y="198" font-weight="600" fill="#c7361d">Run stops</text><text x="115" y="220" fill="#4a5478" font-size="12">nothing is loaded</text>
+<text x="595" y="66" font-weight="600">dbt models</text><text x="595" y="86" fill="#4a5478" font-size="12">after load</text>
+<text x="800" y="66" font-weight="600" fill="#a87400">Gate 2</text><text x="800" y="84" fill="#a87400" font-size="12">dbt build, 177 tests</text>
+<text x="855" y="198" font-weight="600">Marts updated</text><text x="855" y="220" fill="#4a5478" font-size="12">warnings reported, not blocking</text>
+<text x="615" y="198" font-weight="600" fill="#c7361d">Downstream skipped</text><text x="615" y="220" fill="#4a5478" font-size="12">the run fails</text>
+</g>
+<g fill="#4a5478" font-size="12"><text x="358" y="140">pass</text><text x="123" y="140">fail</text><text x="863" y="140">pass or warn</text><text x="623" y="140">error</text></g>
+<text x="20" y="275" fill="#4a5478" font-size="12">Tested: sellers file cut to 3,075 of 3,095 rows fails Gate 1</text>
+<text x="520" y="275" fill="#4a5478" font-size="12">Latest full run: 194 pass (172 tests, 22 models), 5 warn, 0 errors</text>
+</svg>
+</div>
+<figcaption>Figure 3. What each gate checks and what happens when it fails. A failing Gate 1 is shown on the deck; Gate 2 has been shown passing with warnings.</figcaption>
+</figure>
+<div class="two">
+<div>
+<h3>Gate 1: five checks on the CSVs, before load</h3>
+<ul>
+<li>Exact columns in the expected order, against <code>ingestion/schemas</code></li>
+<li>Row count against the manifest and the published count</li>
+<li>Non-null keys</li>
+<li>Non-negative, plausible money values</li>
+<li>Known order statuses and payment types</li>
+</ul>
+</div>
+<div>
+<h3>Gate 2: dbt build, after load</h3>
+<p>Generic tests (unique, not_null, relationships, accepted_values, accepted_range) plus 11 singular tests aimed at Olist's known traps: 177 tests in all. A test that errors skips every model downstream of it, and the run fails. In Dagster, 145 of the 177 dbt tests show as asset checks. The loader also reconciles BigQuery row counts against the manifest, and 70 pytest unit tests cover the extract, ingestion and Gate 1 code without cloud credentials.</p>
+</div>
+</div>
+<h3>Olist's known traps and how each is caught</h3>
+<div class="tw"><table class="stack">
+<thead><tr><th>Known trap</th><th>How we handle it</th></tr></thead>
+<tbody>
+<tr><td>customer_id is per order</td><td>dim_customer on customer_unique_id; <code>assert_rfm_uses_person_grain</code></td></tr>
+<tr><td>Payment total differs from price + freight</td><td><code>assert_payment_total_matches_order_value</code> (with tolerance)</td></tr>
+<tr><td>Payment rows fan out revenue</td><td><code>assert_no_payment_fanout</code></td></tr>
+<tr><td>Delivered orders with no delivery date</td><td><code>assert_delivered_orders_have_delivery_date</code></td></tr>
+<tr><td>Milestones out of order</td><td><code>assert_delivery_milestones_in_order</code></td></tr>
+<tr><td>Carrier hand-over recorded before approval (1,359 orders)</td><td><code>assert_milestone_recording_order</code>, set to warn: a recording quirk in the source, reported, not blocking</td></tr>
+<tr><td>Duplicate reviews</td><td>Deduplicated in int_order_reviews</td></tr>
+<tr><td>About 1M geolocation rows for about 19k zip prefixes</td><td>Deduplicated in stg_geolocation</td></tr>
+<tr><td>Revenue drifting between layers</td><td><code>assert_revenue_reconciles_staging_to_mart</code>, <code>assert_order_count_reconciles</code>, <code>assert_customer_value_reconciles</code>, <code>assert_cohort_reconciles</code></td></tr>
+<tr><td>Dates outside the export window</td><td><code>assert_purchase_dates_within_window</code></td></tr>
+</tbody></table></div>
+</div></section>
+
+<section id="findings" class="band"><div class="wrap">
+<h2>7. Growth is almost all acquisition, and instalments mark the bigger baskets</h2>
+<p>All notebooks read the marts only through <code>warehouse.py</code>; no notebook opens a CSV or queries raw tables. Revenue means item price, freight excluded, everywhere.</p>
+<h3>Baseline (Q1, Q6)</h3>
+<p>Across the analysis window the business took 98,207 orders worth R$ 13.49M. The peak month was November 2017 (Black Friday), with 7,423 orders and about R$ 1.0M. In 2018 revenue held between R$ 0.84M and R$ 0.99M a month. health_beauty (R$ 1.26M), watches_gifts (R$ 1.20M) and bed_bath_table (R$ 1.04M) lead on revenue; rankings change with the measure, as computers is 17th on revenue but 47th on units. office_furniture has an 18.7-day median delivery and a 3.62 average review.</p>
+<p class="note">Notebook 03's trend card quotes R$ 13.45M across 97,910 orders because it leaves the partial first and last months out of the trend. The full-window marts total is R$ 13.49M across 98,207 orders.</p>
+<p class="note">Each pair of bars is scaled to its larger value. Figures are from notebook 02, re-checked against agg_customer_clv on 18 Dec.</p>
+<div class="bars">
+<div class="bar"><h4>Who is valuable (B): one big first order, not loyalty</h4>
+<div class="row"><span>Top 10%: R$ 559</span><i class="hi" style="width:100%"></i></div>
+<div class="row"><span>Everyone else: R$ 91</span><i style="width:16.3%"></i></div>
+<small>Average first order. The top 10% hold 41.1% of revenue on 1.11 orders each. "At risk, high value" is 15.5% of people but 30.6% of revenue.</small></div>
+<div class="bar"><h4>Why so few return (B): late delivery hurts reviews, not repeat rate</h4>
+<div class="row"><span>Review on time: 4.29</span><i style="width:100%"></i></div>
+<div class="row"><span>Review late: 2.27</span><i class="hi" style="width:52.9%"></i></div>
+<div class="row"><span>Repeat on time: 3.12%</span><i style="width:100%"></i></div>
+<div class="row"><span>Repeat late: 2.64%</span><i class="hi" style="width:84.6%"></i></div>
+<small>A late first delivery halves the first review score but barely moves the repeat rate. Only 3.04% of 94,990 people buy twice.</small></div>
+<div class="bar"><h4>Instalments and basket size (D): dearer items, not more items</h4>
+<div class="row"><span>7+ instalments: R$ 302</span><i class="hi" style="width:100%"></i></div>
+<div class="row"><span>Single payment: R$ 83</span><i style="width:27.5%"></i></div>
+<small>Average card order, 3.7× apart, with items per order at 1.23 against 1.10. This is association: expensive items drive the choice of instalments at least as much as the reverse.</small></div>
+<div class="bar"><h4>First payment and retention (B + D)</h4>
+<div class="row"><span>7+ instalments: 4.12%</span><i class="hi" style="width:100%"></i></div>
+<div class="row"><span>Single payment: 2.53%</span><i style="width:61.4%"></i></div>
+<small>Repeat rate of card customers by first-order payment. Instalment users repeat more in 4 of 5 first-order price bands. Price is controlled; income, category and seller are not.</small></div>
+</div>
+<h3>Recommendations to test</h3>
+<ul>
+<li>A 30-day second-purchase programme, since the median gap to a second order is 28 days.</li>
+<li>A personal win-back offer for "At risk, high value" customers, ahead of any broad campaign.</li>
+<li>A randomised checkout test of longer instalment plans, measuring order value, conversion and 90-day repeat rate.</li>
+</ul>
+<p>The deck sizes the value of each, and every notebook insight card states its caveat.</p>
+</div></section>
+
+<section id="orchestration" class="band"><div class="wrap two">
+<div>
+<h2>8. Runs start on new data and retry only what is safe</h2>
+<p>Dagster asset graph: <code>olist_source_extract</code> → <code>olist_source_manifest</code> → <code>raw_file_quality_gate</code> → <code>olist_raw_tables</code> → dbt assets (every model an asset; 145 dbt tests as asset checks). Job: <code>olist_full_pipeline</code>.</p>
+<p>The sensor <code>olist_new_data_sensor</code> is on by default and checks for a new Kaggle dataset version every 6 hours (<code>OLIST_SENSOR_INTERVAL_SECONDS</code>). It uses the dataset version as the run key and keeps the last version in its cursor, so the same version never runs twice. Tested live with Kaggle: one run, then skips. The schedule <code>olist_daily_refresh</code> (02:00 Asia/Singapore) stays in code, switched off.</p>
+</div>
+<div>
+<h3>Retries</h3>
+<p>The extract and the load retry twice, 30 seconds apart, because both are safe to repeat: the load truncates and reloads. dbt steps do not retry, because a failing model or test is a defect to fix, not a glitch.</p>
+<h3>Container</h3>
+<p>docker-compose runs one container with the Dagster web UI and daemon, so the sensor ticks. It mounts the raw data folder and the Dagster home (runs, logs, sensor cursor), and reads a service-account key read-only. CI builds and starts the image on amd64 and arm64. A full pipeline run inside the container passed on arm64: 8m48s, 194 pass, 5 warnings, 0 errors.</p>
+</div>
+</div></section>
+
+<section id="alignment" class="band"><div class="wrap">
+<h2>9. The build matches the plan, with two gaps left</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Planned (16 Nov)</th><th>Built (tag v1.0-presentation)</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Themes B + D, questions Q1 to Q5</td><td>dbt scope and notebook 02 are B + D; Q2 to Q5 answered with insight cards</td><td class="ok">Aligned</td></tr>
+<tr><td>Architecture option 1 (GCS and BigQuery, dbt, GX, Dagster, SQLAlchemy)</td><td>All present, plus Kaggle extract, sensor, container and CI</td><td class="ok">Aligned, exceeds plan</td></tr>
+<tr><td>Ingestion via Meltano</td><td>Kaggle extract + Python loader with a versioned GCS copy, typed schemas and reconciliation; README updated to match (PR #13)</td><td class="ok">Changed and recorded</td></tr>
+<tr><td>dim_customer on customer_unique_id, separate payments fact, RFM mart</td><td>dim_customer, fct_payments, agg_customer_rfm + agg_customer_clv</td><td class="ok">Aligned (names differ)</td></tr>
+<tr><td>dim_product with English categories; top-selling products</td><td>No stg_products, dim_product or agg_product_performance yet. Notebook 03 §2 and the deck answer Q6 from the raw-table join (PR #10)</td><td class="part">Partial: Q6 answered; product not yet a dimension</td></tr>
+<tr><td>Data quality traps as tests</td><td>All covered (section 6)</td><td class="ok">Aligned, exceeds plan</td></tr>
+<tr><td>GitHub Actions CI on pull requests</td><td><code>ci.yml</code> (pytest, dbt parse) and <code>docker.yml</code> (image build and start, amd64 + arm64)</td><td class="ok">Built</td></tr>
+<tr><td>Delivery (theme A) only as a supporting factor</td><td>Notebook 04 removed (PR #2)</td><td class="ok">Resolved</td></tr>
+<tr><td>Notebook insight cards</td><td>Notebooks 02 and 03 filled in (PR #14)</td><td class="ok">Done</td></tr>
+<tr><td>Technical report and diagrams (brief section 7)</td><td>Three Excalidraw diagrams in <code>docs/diagrams</code>; write-up in Drive; no report in <code>docs/</code> yet</td><td class="part">Partial: report to finish; architecture diagram to update</td></tr>
+</tbody></table></div>
+<h3>Still open</h3>
+<ul class="todo">
+<li>Put the technical report, or a link to it, in <code>docs/</code>, with run evidence.</li>
+<li>Update <code>docs/diagrams/01_pipeline_architecture</code> to match Figure 1: Kaggle extract, versioned GCS copy, sensor, container.</li>
+<li>Future work: stg_products (fixing the source's misspelt column names), dim_product and agg_product_performance, with a relationships test from fct_order_items.</li>
+<li>Move the course documents (<code>Courses/</code>) and <code>BigData_test.ipynb</code> out of the repo root.</li>
+<li>Optional: a full container run on amd64 (CI builds and starts it there today).</li>
+</ul>
+</div></section>
+
+<section id="delivery" class="band"><div class="wrap two">
+<div>
+<h2>10. Five owners, presenting on Saturday</h2>
+<p>Deliverables: the GitHub repo at tag v1.0-presentation with code and docs; notebooks 00 (runbook), 01 (profiling), 02 (customer value and instalments) and 03 (business KPIs); architecture, schema and lineage diagrams; a technical report; and a 10-minute executive deck with 5 minutes of Q&amp;A, every member presenting.</p>
+<div class="tw"><table>
+<thead><tr><th>Date</th><th>Milestone</th></tr></thead>
+<tbody><tr><td>Wed 16 Dec</td><td>Rehearsal</td></tr><tr><td>Fri 18 Dec</td><td>Submission: repo, notebooks, deck, report</td></tr><tr><td>Sat 19 Dec</td><td>Presentation and Q&amp;A</td></tr></tbody>
+</table></div>
+</div>
+<div>
+<div class="tw"><table>
+<thead><tr><th>Role</th><th>Owner</th></tr></thead>
+<tbody>
+<tr><td>Ingestion and platform</td><td>Lawz</td></tr>
+<tr><td>Data modelling and products</td><td>Hyung</td></tr>
+<tr><td>Quality, orchestration and risks</td><td>Haoming</td></tr>
+<tr><td>Analysis and findings</td><td>Alan</td></tr>
+<tr><td>Storytelling and report</td><td>John</td></tr>
+</tbody></table></div>
+</div>
+</div></section>
+
+<section id="risks" class="band"><div class="wrap">
+<h2>11. The biggest risk is reading association as cause</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Mixing up correlation and causation in the instalment story</td><td>Every insight card states the caveat; we recommend a randomised test, not a rollout</td></tr>
+<tr><td>Teammates reading different datasets</td><td>One <code>warehouse.py</code>; personal dev datasets; the team reads the shared <code>dbt_bd_staging</code> and <code>dbt_bd_marts</code></td></tr>
+<tr><td>BigQuery cost overruns</td><td>Partitioning and clustering; marts-only reads; cost evidence in notebooks</td></tr>
+<tr><td>Credentials leaking into Git</td><td><code>.env</code>, <code>profiles.yml</code> and <code>secrets/</code> are gitignored; the container reads the service-account key read-only; keys shared out of band</td></tr>
+<tr><td>Kaggle unavailable, or no Kaggle key</td><td>The extract stops with a clear error rather than loading stale data; <code>SOURCE_MODE=gcs</code> replays any saved version on purpose</td></tr>
+<tr><td>A bad file or a broken model reaching the analysts</td><td>Gate 1 blocks the load; a Gate 2 error skips downstream models and fails the run</td></tr>
+<tr><td>A static export makes regular runs look artificial</td><td>The sensor runs only when Kaggle publishes a new version; reruns prove the pipeline is repeatable</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section id="log" class="band"><div class="wrap two">
+<div>
+<h2>12. Decision log</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Date</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td>14 Nov</td><td>Dataset: Olist</td></tr>
+<tr><td>16 Nov</td><td>Themes B + D; architecture option 1</td></tr>
+<tr><td>18 Nov</td><td>Ingestion: Python loader to GCS and BigQuery instead of Meltano (typed schemas and reconciliation)</td></tr>
+<tr><td>28 Nov</td><td>Notebook 04 (theme A, delivery) dropped (PR #2)</td></tr>
+<tr><td>12 Dec</td><td>Gate 1 fixed and extended to five checks (PR #3); GitHub Actions CI (PR #5); README setup (PR #6)</td></tr>
+<tr><td>14 Dec</td><td>A failed quality gate in Dagster blocks the dbt assets (PR #7)</td></tr>
+<tr><td>17 Dec</td><td>Kaggle extract and new-data sensor; 02:00 schedule switched off (PR #8)</td></tr>
+<tr><td>18 Dec</td><td>Container and one dated, versioned GCS copy that BigQuery loads from; no automatic fallback without a Kaggle key (PR #9). Gate 1 wording (PR #4)</td></tr>
+<tr><td>18 Dec</td><td>dim_product kept as a planned future dimension; Q6 answered from the raw-table join (PR #10). Repo frozen at tag v1.0-presentation after the README (PR #13) and insight cards (PR #14)</td></tr>
+</tbody></table></div>
+</div>
+<div>
+<h2>13. Version history</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Version</th><th>Date</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>v1</td><td>14 Nov</td><td>Proposal ideas: five candidate themes, two architecture options</td></tr>
+<tr><td>v2</td><td>16 Nov</td><td>Team decisions recorded: themes B + D, architecture option 1</td></tr>
+<tr><td>v3</td><td>18 Nov</td><td>Rewritten against the merged code (PR #1); alignment check and action list</td></tr>
+<tr><td>v4</td><td>21 Nov</td><td>Excalidraw diagrams: architecture, star schema, question lineage</td></tr>
+<tr><td>v5</td><td>18 Dec</td><td>Aligned with main and deck v2.7: Kaggle extract, versioned GCS copy, sensor, container, CI, Gate 1 five checks, 177 tests, roles and timeline</td></tr>
+<tr><td>v1.0</td><td>18 Dec</td><td>Final. Diagrams redrawn to match the build; GCS copy shown as made by the extract, before Gate 1; Q1 and Q6 marked done (PR #14); README and branch clean-up closed; diagram file names corrected; slide numbers removed</td></tr>
+</tbody></table></div>
+</div>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">Olist data: Kaggle, CC BY-NC-SA 4.0. Figures checked against BigQuery <code>dbt_bd_marts</code> and the repo at tag v1.0-presentation on 18 December 2026.</div></footer>
+</body>
+</html>
