@@ -25,6 +25,8 @@ dbt/olist/target/
 dbt/olist/dbt_packages/
 dbt/olist/logs/
 dbt/olist/profiles.yml
+# stale lock left by an interrupted `dbt deps`
+dbt/olist/package-lock.concurrent-update-lock
 .user.yml
 
 # --- Meltano ---
