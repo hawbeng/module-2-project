@@ -926,7 +926,7 @@ with tab_quality:
         """
 | Gate | Tool | Blocks |
 |---|---|---|
-| **1 — File validation** | Great Expectations, before load | Column set, row count vs manifest, non-null keys, money ranges, categorical domains. A malformed export never reaches BigQuery. |
+| **1 — File validation** | Great Expectations, before load | Exact, ordered column list from the BigQuery load schema, row count vs the published Kaggle count, non-null keys, money ranges, categorical domains. A malformed export never reaches BigQuery. |
 | **2 — Model contracts** | dbt tests | Uniqueness, referential integrity, accepted values, numeric ranges, person grain for every customer model, payment fan-out, source-to-mart revenue reconciliation. |
 
 Severity is assigned deliberately: **error** blocks publication, **warn** publishes
