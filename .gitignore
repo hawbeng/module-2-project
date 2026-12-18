@@ -13,8 +13,7 @@ data/*
 archive/
 data/raw/*
 Courses/*
-BigData_test.ipynb
-containerisation-plan.md
+notebooks/BigData_test.ipynb
 
 # --- Python ---
 __pycache__/
