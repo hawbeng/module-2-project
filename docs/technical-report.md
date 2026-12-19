@@ -6,8 +6,8 @@
 
 | Role | Owner |
 |---|---|
-| Ingestion and platform | Lawz |
-| Data modelling and products | Hyung |
+| Ingestion and platform | Lawrence |
+| Data modelling and products | Dongsun |
 | Quality, orchestration and risks | Haoming |
 | Analysis and findings | Alan |
 | Storytelling and report | John |
@@ -364,13 +364,11 @@ The pipeline answers all six questions from tested marts, and the numbers reconc
 
 ### 8.1 Business experiments
 
-Owners and dates are for the team to fill in.
-
-| Experiment | Design | KPI and baseline | Owner | Start and length |
-|---|---|---|---|---|
-| 30-day second-purchase programme | Randomly hold out part of new first-time buyers; send the rest a nudge inside 30 days | Repeat rate (baseline 3.04%); share of repeaters who return within 30 days (baseline 50.9%) | [team to fill] | [team to fill] |
-| Win-back for "At risk, high value" | Personal offer to a random half of the 14,744 people in the segment, other half as control | Reactivation rate and revenue per person; notebook 02 estimates about R$ 195k if 5% return | [team to fill] | [team to fill] |
-| Longer instalment plans at checkout | A/B test of instalment options shown at checkout | Average order value (single-payment card baseline R$ 82.60), conversion, 90-day repeat rate | [team to fill] | [team to fill] |
+| Experiment | Design | KPI and baseline |
+|---|---|---|
+| 30-day second-purchase programme | Randomly hold out part of new first-time buyers; send the rest a nudge inside 30 days | Repeat rate (baseline 3.04%); share of repeaters who return within 30 days (baseline 50.9%) |
+| Win-back for "At risk, high value" | Personal offer to a random half of the 14,744 people in the segment, other half as control | Reactivation rate and revenue per person; notebook 02 estimates about R$ 195k if 5% return |
+| Longer instalment plans at checkout | A/B test of instalment options shown at checkout | Average order value (single-payment card baseline R$ 82.60), conversion, 90-day repeat rate |
 
 ### 8.2 Engineering next steps
 
